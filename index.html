@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudokrypt — a Sudoku roguelike</title>
+    <meta name="description" content="Nine seals, three hearts, thirty seconds a glyph. A Sudoku roguelike in nine floors.">
+    <link rel="stylesheet" href="./style.css">
+    <style>
+        html, body { margin: 0; padding: 0; background: #120d1b; }
+        body {
+            font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+            color: #efe6d8;
+        }
+        .page { max-width: 760px; margin: 0 auto; padding: 28px 16px 40px; }
+        .page-head { text-align: center; margin-bottom: 20px; }
+        .page-head h1 { font-size: 30px; letter-spacing: 0.12em; color: #e0b45c; margin: 0 0 6px; font-weight: 600; }
+        .page-head .fact { color: #b9a8cf; font-size: 14px; margin: 0 0 10px; }
+        .page-head .intro { color: #d8cdbd; font-size: 14.5px; line-height: 1.55; max-width: 560px; margin: 0 auto; }
+        .page-foot { text-align: center; color: #9b8fa8; font-size: 12.5px; margin-top: 18px; }
+        .sk-loading { color: #9b8fa8; font-style: italic; }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <header class="page-head">
+            <h1>SUDOKRYPT</h1>
+            <p class="fact">Nine seals, three hearts, thirty seconds a glyph</p>
+            <p class="intro">A Sudoku roguelike: fill true glyphs to wound each floor's Warden before the turn glass runs out, pick a relic between floors, spend essence at the peddler, and try to break the Ninth Seal before your hearts are gone.</p>
+        </header>
+        <div id="game" class="sk-mount">
+            <div class="sk">
+                <div class="sk-title">
+                    <div class="sk-logo">SUDOKRYPT</div>
+                    <div class="sk-tag">A Sudoku roguelike in nine seals</div>
+                    <p class="sk-loading">Lighting the candles...</p>
+                </div>
+            </div>
+        </div>
+        <footer class="page-foot">Runs are not saved; each delve starts fresh.</footer>
+    </div>
+    <script type="module" src="./main.js"></script>
+</body>
+</html>
