@@ -256,27 +256,104 @@ export function mountGame(root, opts) {
         return Math.floor(r / 3) === Math.floor(e.idx / 3) && Math.floor(c / 3) === e.idx % 3;
     }
 
-    function issueEdict() {
-        if (!FLOORS[S.floorIdx].edict || S.over) { S.edict = null; return; }
-        const kinds = ['row', 'col', 'box'];
-        for (let tries = 0; tries < 40; tries++) {
-            const kind = kinds[Math.floor(S.rand() * 3)];
-            const idx = Math.floor(S.rand() * S.n);
-            let open = 0;
-            for (let i = 0; i < S.n; i++) {
-                const rr = kind === 'row' ? idx : (kind === 'col' ? i : Math.floor(idx / 3) * 3 + Math.floor(i / 3));
-                const cc = kind === 'col' ? idx : (kind === 'row' ? i : (idx % 3) * 3 + (i % 3));
-                if (!S.givens[rr][cc] && !S.user[rr][cc] && !S.thorned[rr + ',' + cc]) open++;
+    function zoneCell(kind, idx, i) {
+        if (kind === 'row') return [idx, i];
+        if (kind === 'col') return [i, idx];
+        return [Math.floor(idx / 3) * 3 + Math.floor(i / 3), (idx % 3) * 3 + (i % 3)];
+    }
+
+    function cellCandidates(r, c) {
+        const used = new Set();
+        for (let i = 0; i < S.n; i++) {
+            used.add(S.givens[r][i] || S.user[r][i]);
+            used.add(S.givens[i][c] || S.user[i][c]);
+        }
+        const bbr = S.n === 6 ? 2 : (S.n === 4 ? 2 : 3);
+        const bbc = S.n === 6 ? 3 : (S.n === 4 ? 2 : 3);
+        const r0 = Math.floor(r / bbr) * bbr, c0 = Math.floor(c / bbc) * bbc;
+        for (let rr = r0; rr < r0 + bbr; rr++) for (let cc = c0; cc < c0 + bbc; cc++) {
+            used.add(S.givens[rr][cc] || S.user[rr][cc]);
+        }
+        const out = [];
+        for (let v = 1; v <= S.n; v++) if (!used.has(v)) out.push(v);
+        return out;
+    }
+
+    // a glyph the player can deduce from VISIBLE state only: a naked single
+    // (one candidate left) or a hidden single (a candidate that fits nowhere
+    // else in this cell's row, column or box)
+    function deducibleValue(r, c) {
+        if (S.givens[r][c] || S.user[r][c]) return 0;
+        const cands = cellCandidates(r, c);
+        if (cands.length === 1) return cands[0];
+        for (const v of cands) {
+            const units = [];
+            const rowCells = [], colCells = [], boxCells = [];
+            for (let i = 0; i < S.n; i++) { if (i !== c) rowCells.push([r, i]); if (i !== r) colCells.push([i, c]); }
+            const bbr = S.n === 6 ? 2 : (S.n === 4 ? 2 : 3);
+            const bbc = S.n === 6 ? 3 : (S.n === 4 ? 2 : 3);
+            const r0 = Math.floor(r / bbr) * bbr, c0 = Math.floor(c / bbc) * bbc;
+            for (let rr = r0; rr < r0 + bbr; rr++) for (let cc = c0; cc < c0 + bbc; cc++) {
+                if (rr !== r || cc !== c) boxCells.push([rr, cc]);
             }
-            if (open > 0) {
-                S.edict = { kind, idx };
-                paintCells();
-                toast('The Warden\'s edict: your next glyph belongs to the marked ' + (kind === 'box' ? 'region' : kind) + '. Obey, and it pays half again.', 2200);
-                return;
+            units.push(rowCells, colCells, boxCells);
+            for (const unit of units) {
+                let fitsElsewhere = false;
+                for (const cell of unit) {
+                    const ur = cell[0], uc = cell[1];
+                    if (S.givens[ur][uc] || S.user[ur][uc]) continue;
+                    if (cellCandidates(ur, uc).indexOf(v) >= 0) { fitsElsewhere = true; break; }
+                }
+                if (!fitsElsewhere) return v;
             }
         }
-        S.edict = null;
+        return 0;
+    }
+
+    function edictText(e) {
+        return e.kind === 'row' ? 'row ' + (e.idx + 1) : e.kind === 'col' ? 'column ' + (e.idx + 1) : 'region ' + (e.idx + 1);
+    }
+
+    function paintEdict() {
+        if (!edictEl) return;
+        if (S.edict && FLOORS[S.floorIdx].edict) {
+            edictEl.textContent = '⚜️ Edict: ' + edictText(S.edict);
+            edictEl.style.display = 'block';
+        } else {
+            edictEl.style.display = 'none';
+        }
+    }
+
+    function issueEdict() {
+        if (!FLOORS[S.floorIdx].edict || S.over) { S.edict = null; paintEdict(); return; }
+        const kinds = ['row', 'col', 'box'];
+        const zones = [];
+        for (const kind of kinds) for (let idx = 0; idx < S.n; idx++) {
+            let open = 0, deducible = 0;
+            for (let i = 0; i < S.n; i++) {
+                const cell = zoneCell(kind, idx, i);
+                const rr = cell[0], cc = cell[1];
+                if (!S.givens[rr][cc] && !S.user[rr][cc] && !S.thorned[rr + ',' + cc]) {
+                    open++;
+                    if (deducibleValue(rr, cc)) deducible++;
+                }
+            }
+            // fairness: a zone only binds the player when it holds a glyph
+            // they can deduce from what they can see
+            if (open > 0 && deducible > 0) zones.push({ kind, idx });
+        }
+        if (!zones.length) {
+            // escape: nothing anywhere is fairly deducible, so the edict lifts
+            S.edict = null;
+            paintEdict();
+            paintCells();
+            toast('The Warden\'s edict fades; no line can be fairly read. Inscribe freely.', 2400);
+            return;
+        }
+        S.edict = zones[Math.floor(S.rand() * zones.length)];
+        paintEdict();
         paintCells();
+        toast('The Warden\'s edict: your next glyph belongs to ' + edictText(S.edict) + '. Obey, and it pays half again.', 2200);
     }
 
     // the Phoenix Plume: rise once with one heart instead of dying
@@ -364,7 +441,7 @@ export function mountGame(root, opts) {
     }
 
     // ---------- game screen ----------
-    let gridEl, hudEl, padEl, coachEl, toastEl, hpBarEl, comboEl, clockFillEl, clockLabelEl, veilEl;
+    let gridEl, hudEl, padEl, coachEl, toastEl, hpBarEl, comboEl, clockFillEl, clockLabelEl, veilEl, edictEl;
 
     function renderGame() {
         S.screen = 'game';
@@ -445,6 +522,9 @@ export function mountGame(root, opts) {
         gamePanel.appendChild(warden);
         gamePanel.appendChild(heartsRow);
         gamePanel.appendChild(clock);
+        edictEl = el('div', 'sk-edictlabel');
+        edictEl.style.display = 'none';
+        gamePanel.appendChild(edictEl);
         gamePanel.appendChild(boardWrap);
         gamePanel.appendChild(coachEl);
         gamePanel.appendChild(toastEl);
@@ -587,7 +667,7 @@ export function mountGame(root, opts) {
         if (S.givens[r][c]) { shakeCell(r, c); return; }
         if (S.edict && !inEdict(r, c)) {
             shakeCell(r, c);
-            toast('The Edict holds. Your glyph belongs to the marked ' + (S.edict.kind === 'box' ? 'region' : S.edict.kind) + '.', 1600);
+            toast('The Edict holds. Your glyph belongs to ' + edictText(S.edict) + '.', 1600);
             return;
         }
         const key = r + ',' + c;

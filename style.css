@@ -256,3 +256,4 @@
 
 /* warden edict zone */
 .sk-edict { box-shadow: inset 0 0 0 1.5px rgba(224, 172, 60, 0.85); background: rgba(214, 158, 46, 0.13); }
+.sk-edictlabel { text-align: center; color: #e0ac3c; font-size: 13px; letter-spacing: 0.08em; margin: 2px 0 6px; }
