@@ -12,13 +12,14 @@ const FLOORS = [
     { name: 'The Ninth Seal', size: 9, clues: 29, mod: 'curse', boss: true, warden: { name: 'The Archivist', emoji: '💀' }, lore: 'The last Warden keeps the only book with every number. Burn his margins.' },
 ];
 
-// floor numbers after which the peddler opens his shop (awaiting Dylan's pick: after 3&6, or before growth = 2&5)
-const SHOP_AFTER_FLOORS = [3, 6];
+// floor numbers after which the peddler opens his shop (Dylan, 02:05: keep 2/3/4 size split, shops just before growth = after 2 and 5)
+const SHOP_AFTER_FLOORS = [2, 5];
 const SHOP_ITEMS = [
     { id: 'mend', emoji: '❤️', name: 'Mend a Heart', text: 'Knit one lost heart back together.', cost: 600, stock: 2 },
     { id: 'sigil', emoji: '🛡️', name: 'Warding Sigil', text: 'Absorbs your next mistake or run-out glass instead of a heart.', cost: 1000, stock: 1 },
     { id: 'sight', emoji: '👁️', name: 'Rune of Sight', text: 'One extra reveal on the next floor: the true glyph appears in your selected hollow.', cost: 800, stock: 1 },
     { id: 'vial', emoji: '⚗️', name: 'Heart Vial', text: '+1 max heart, and mend one right now.', cost: 1500, stock: 1 },
+    { id: 'flash', emoji: '🕯️', name: 'Candleflash', text: 'One glimpse of the whole true grid. Remember fast.', cost: 500, stock: 2 },
 ];
 
 const RELICS = [
@@ -31,6 +32,11 @@ const RELICS = [
     { id: 'sundial', emoji: '⏳', name: 'Gilded Sundial', text: 'The turn glass holds 8 more seconds of sand.' },
     { id: 'obol', emoji: '🪙', name: "Hoarder's Obol", text: 'Sand left in the glass when you inscribe a true glyph mints bonus essence.' },
     { id: 'dareflame', emoji: '🔥', name: 'Dareflame', text: 'The turn glass runs 10 seconds shorter, but all essence gains double.' },
+    { id: 'candle', emoji: '🕯️', name: 'Candle of Insight', text: 'Start each floor with a Candleflash: a 2.5s glimpse of the whole true grid. Taking it again lengthens the glimpse.' },
+    { id: 'ladder', emoji: '🪜', name: 'The Ladder', text: 'Four ascending true glyphs in a row (like 3-4-5-6) earn a Candleflash.' },
+    { id: 'echo', emoji: '🔁', name: 'Twin Echo', text: 'Two equal true glyphs in a row mint bonus essence.' },
+    { id: 'downbeat', emoji: '🎼', name: 'The Downbeat', text: 'Three descending true glyphs in a row (like 5-4-3) pour 3 seconds of sand back into the glass.' },
+    { id: 'sandbank', emoji: '🏺', name: 'The Sandbank', text: 'Sand left in the glass when you turn it over carries into the next turn. It stacks without limit.' },
 ];
 
 function el(tag, cls, text) {
@@ -47,6 +53,7 @@ export function mountGame(root, opts) {
         seed: 0, rand: null, screen: 'title',
         floorIdx: 0, hearts: 3, maxHearts: 3, essence: 0,
         relics: [], sigilCharges: 0, hintsLeft: 0, bonusHints: 0,
+        relicStacks: {}, flashCharges: 0, peekUntil: 0, seq: [],
         mistakes: 0, glyphsPlaced: 0, runStart: 0,
         // floor state
         n: 0, solution: null, givens: null, user: null,
@@ -103,6 +110,7 @@ export function mountGame(root, opts) {
         S.floorIdx = 0; S.hearts = 3; S.maxHearts = 3; S.essence = 0;
         S.relics = []; S.sigilCharges = 0; S.mistakes = 0; S.glyphsPlaced = 0;
         S.bonusHints = 0;
+        S.relicStacks = {}; S.flashCharges = 0; S.peekUntil = 0; S.seq = [];
         S.runStart = Date.now();
         startFloor(0);
     }
@@ -122,6 +130,8 @@ export function mountGame(root, opts) {
         S.fogged = Array.from({ length: n }, () => Array(n).fill(false));
         S.hintsLeft = (hasRelic('sight') ? 1 : 0) + S.bonusHints;
         S.bonusHints = 0;
+        S.seq = [];
+        if (hasRelic('candle')) S.flashCharges++;
         // fog: hide about a third of givens
         if (def.mod === 'fog') {
             for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
@@ -203,6 +213,7 @@ export function mountGame(root, opts) {
         if (S.over || S.screen !== 'game') return;
         const def = FLOORS[S.floorIdx];
         S.combo = 0;
+        S.seq = [];
         if (S.sigilCharges > 0) {
             S.sigilCharges--;
             toast('The sands run out, but the Warding Sigil shatters in your place.', 2400);
@@ -382,6 +393,13 @@ export function mountGame(root, opts) {
             hintBtn.addEventListener('click', useHint);
             tools.appendChild(hintBtn);
         }
+        if (S.flashCharges > 0) {
+            const flashBtn = el('button', 'sk-tool sk-flash', '🕯️ Flash (' + S.flashCharges + ')');
+            flashBtn.type = 'button';
+            flashBtn.title = 'Glimpse the whole true grid for a heartbeat, then it fades.';
+            flashBtn.addEventListener('click', useFlash);
+            tools.appendChild(flashBtn);
+        }
         const abandon = el('button', 'sk-tool sk-abandon', 'Abandon delve');
         abandon.type = 'button';
         abandon.addEventListener('click', () => {
@@ -427,14 +445,21 @@ export function mountGame(root, opts) {
                 d.className = keep.filter((k) => d.classList.contains(k)).join(' ');
                 d.innerHTML = '';
                 const g = S.givens[r][c], u = S.user[r][c];
+                const peeking = Date.now() < S.peekUntil;
                 if (g) {
-                    if (S.fogged[r][c]) {
+                    if (S.fogged[r][c] && !peeking) {
                         d.classList.add('sk-fog');
                         d.appendChild(el('span', 'sk-fogmark', '~'));
+                    } else if (S.fogged[r][c]) {
+                        d.classList.add('sk-given', 'sk-peek');
+                        d.appendChild(el('span', 'sk-val sk-peekval', String(g)));
                     } else {
                         d.classList.add('sk-given');
                         d.appendChild(el('span', 'sk-val', String(g)));
                     }
+                } else if (!u && peeking) {
+                    d.classList.add('sk-peek');
+                    d.appendChild(el('span', 'sk-val sk-peekval', String(S.solution[r][c])));
                 } else if (u) {
                     d.classList.add('sk-sealed');
                     d.appendChild(el('span', 'sk-val', String(u)));
@@ -481,12 +506,20 @@ export function mountGame(root, opts) {
         ensureClock();
         // any inscribe attempt, true or false, turns the glass over -- but only
         // a falling glass turns; never set a hidden deadline behind the coach
-        const leftSec = clockTimer ? Math.max(0, (S.turnEnd - Date.now()) / 1000) : 0;
-        if (clockTimer) resetClock();
+        const leftMs = clockTimer ? Math.max(0, S.turnEnd - Date.now()) : 0;
+        const leftSec = leftMs / 1000;
+        if (clockTimer) {
+            resetClock();
+            // The Sandbank: leftover sand carries into the new glass, and stacks
+            if (hasRelic('sandbank')) S.turnEnd += leftMs;
+        }
         if (v === S.solution[r][c]) {
             S.user[r][c] = v;
             S.glyphsPlaced++;
             S.combo++;
+            S.seq.push(v);
+            if (S.seq.length > 4) S.seq.shift();
+            checkSequences();
             const dmg = v + 2;
             S.hp = Math.max(0, S.hp - dmg);
             const mult = essenceMult();
@@ -523,6 +556,7 @@ export function mountGame(root, opts) {
     function mistake(r, c) {
         const def = FLOORS[S.floorIdx];
         S.combo = 0;
+        S.seq = [];
         if (S.sigilCharges > 0) {
             S.sigilCharges--;
             toast('The Warding Sigil shatters. Your heart holds.', 2200);
@@ -589,6 +623,50 @@ export function mountGame(root, opts) {
             padEl.innerHTML = '';
             buildPad(padEl);
         }
+    }
+
+    // passives that fire on the last true glyphs you inscribed (S.seq)
+    function checkSequences() {
+        const q = S.seq, n = q.length;
+        if (hasRelic('echo') && n >= 2 && q[n - 1] === q[n - 2]) {
+            const gain = 40 * q[n - 1];
+            S.essence += gain;
+            S.seq = [];
+            toast('Twin Echo! The repeated ' + q[n - 1] + ' mints ✦ ' + gain + '.', 1800);
+            paintHud();
+            return;
+        }
+        if (hasRelic('downbeat') && n >= 3 && q[n - 3] === q[n - 2] + 1 && q[n - 2] === q[n - 1] + 1) {
+            if (S.paused) { if (S.pauseLeft >= 0) S.pauseLeft += 3000; }
+            else if (clockTimer) { S.turnEnd += 3000; }
+            S.seq = [];
+            toast('The Downbeat! The glass gains 3s of sand.', 1800);
+            return;
+        }
+        if (hasRelic('ladder') && n >= 4 && q[n - 4] + 1 === q[n - 3] && q[n - 3] + 1 === q[n - 2] && q[n - 2] + 1 === q[n - 1]) {
+            S.flashCharges++;
+            S.seq = [];
+            toast('The Ladder climbs! A Candleflash is earned.', 2000);
+            renderPadFresh();
+        }
+    }
+
+    // the active bonus: a brief glimpse of the whole true grid
+    function useFlash() {
+        if (S.flashCharges <= 0 || S.over || S.paused || S.screen !== 'game') return;
+        S.flashCharges--;
+        const stacks = S.relicStacks.candle || 0;
+        const dur = 2500 + 750 * Math.max(0, stacks - 1);
+        S.peekUntil = Date.now() + dur;
+        paintCells();
+        renderPadFresh();
+        toast('The candle flares. Remember the grid!', 1400);
+        later(() => {
+            if (Date.now() >= S.peekUntil) {
+                S.peekUntil = 0;
+                if (S.screen === 'game') paintCells();
+            }
+        }, dur);
     }
 
     function floatDmg(r, c, dmg) {
@@ -690,6 +768,7 @@ export function mountGame(root, opts) {
                         else if (it.id === 'sigil') S.sigilCharges++;
                         else if (it.id === 'sight') S.bonusHints++;
                         else if (it.id === 'vial') { S.maxHearts++; S.hearts = Math.min(S.maxHearts, S.hearts + 1); }
+                        else if (it.id === 'flash') S.flashCharges++;
                         paintShop();
                     });
                 }
@@ -712,6 +791,7 @@ export function mountGame(root, opts) {
     }
 
     function applyRelic(id) {
+        S.relicStacks[id] = (S.relicStacks[id] || 0) + 1;
         if (id === 'heart') { S.maxHearts++; S.hearts = Math.min(S.maxHearts, S.hearts + 1); }
         else if (id === 'sigil') { S.sigilCharges++; }
         if (S.relics.indexOf(id) < 0) S.relics.push(id);

@@ -10,7 +10,8 @@ Sudokrypt is a Sudoku roguelike. You are the Glyphsage, descending nine floors o
 - The turn glass is always falling: any inscribe, true or false, turns it over. Let it run out and a heart pays the toll.
 - A wrong glyph costs a heart. Lose them all and the crypt keeps you.
 - After every floor, choose one of three relics.
-- A peddler appears after Seals 3 and 6: essence minted on the delve buys mending, wards and reveals, for that delve only.
+- A peddler appears after Seals 2 and 5, just before the grid grows: essence minted on the delve buys mending, wards, reveals and Candleflashes, for that delve only.
+- Bonuses: the Candleflash reveals the whole true grid for a couple of seconds (a memory challenge), and sequence relics reward patterns in the true glyphs you inscribe: Twin Echo (two equal in a row), The Downbeat (three descending), The Ladder (four ascending, earns a Candleflash) and The Sandbank (leftover sand carries into the next turn and stacks).
 - Floor modifiers: fog hides some givens (inscribe beside them to wake them), curses burn a placed glyph on a mistake, thorns lock a missed cell for a few breaths.
 - Pause hides the board under a veil and stops the sand, including automatically when the tab loses focus.
 

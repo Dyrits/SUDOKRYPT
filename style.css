@@ -248,3 +248,8 @@
     background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(183, 168, 212, 0.3);
     border-radius: 8px; padding: 8px 12px; color: #d8cdbd; font-size: 14px;
 }
+
+/* candleflash peek */
+.sk-peek { background: rgba(96, 160, 220, 0.14); }
+.sk-peekval { color: #9fd6ff !important; text-shadow: 0 0 8px rgba(120, 190, 255, 0.85); font-weight: 700; }
+.sk-flash { border-color: rgba(159, 214, 255, 0.6) !important; color: #9fd6ff !important; }
