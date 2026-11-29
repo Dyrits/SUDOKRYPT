@@ -37,6 +37,10 @@ const RELICS = [
     { id: 'echo', emoji: '🔁', name: 'Twin Echo', text: 'Two equal true glyphs in a row mint bonus essence.' },
     { id: 'downbeat', emoji: '🎼', name: 'The Downbeat', text: 'Three descending true glyphs in a row (like 5-4-3) pour 3 seconds of sand back into the glass.' },
     { id: 'sandbank', emoji: '🏺', name: 'The Sandbank', text: 'Sand left in the glass when you turn it over carries into the next turn. It stacks without limit.' },
+    { id: 'phoenix', emoji: '🪶', name: 'Phoenix Plume', text: 'When your last heart gutters out, you rise again with one heart. One use, then it is ash.' },
+    { id: 'lastword', emoji: '📯', name: 'The Last Word', text: 'The glyph that breaks a seal joins your glass: +Xs per turn for the rest of the delve, X being that glyph. Seals stack.' },
+    { id: 'warp', emoji: '🧵', name: 'The Warp', rare: true, text: 'Finish a column and the row crossing your final glyph is revealed for a breath.' },
+    { id: 'weft', emoji: '🪡', name: 'The Weft', rare: true, text: 'Finish a row and the column crossing your final glyph is revealed for a breath.' },
 ];
 
 function el(tag, cls, text) {
@@ -54,6 +58,7 @@ export function mountGame(root, opts) {
         floorIdx: 0, hearts: 3, maxHearts: 3, essence: 0,
         relics: [], sigilCharges: 0, hintsLeft: 0, bonusHints: 0,
         relicStacks: {}, flashCharges: 0, peekUntil: 0, seq: [],
+        bonusTurnMs: 0, lastPlaced: 0, lastWordGain: 0, linePeek: {},
         mistakes: 0, glyphsPlaced: 0, runStart: 0,
         // floor state
         n: 0, solution: null, givens: null, user: null,
@@ -111,6 +116,7 @@ export function mountGame(root, opts) {
         S.relics = []; S.sigilCharges = 0; S.mistakes = 0; S.glyphsPlaced = 0;
         S.bonusHints = 0;
         S.relicStacks = {}; S.flashCharges = 0; S.peekUntil = 0; S.seq = [];
+        S.bonusTurnMs = 0; S.lastPlaced = 0; S.lastWordGain = 0; S.linePeek = {};
         S.runStart = Date.now();
         startFloor(0);
     }
@@ -131,6 +137,7 @@ export function mountGame(root, opts) {
         S.hintsLeft = (hasRelic('sight') ? 1 : 0) + S.bonusHints;
         S.bonusHints = 0;
         S.seq = [];
+        S.linePeek = {};
         if (hasRelic('candle')) S.flashCharges++;
         // fog: hide about a third of givens
         if (def.mod === 'fog') {
@@ -166,7 +173,7 @@ export function mountGame(root, opts) {
 
     // ---------- turn clock ----------
     function turnLimit() {
-        return 30000 + (hasRelic('sundial') ? 8000 : 0) - (hasRelic('dareflame') ? 10000 : 0);
+        return 30000 + (hasRelic('sundial') ? 8000 : 0) - (hasRelic('dareflame') ? 10000 : 0) + S.bonusTurnMs;
     }
 
     function essenceMult() {
@@ -209,6 +216,45 @@ export function mountGame(root, opts) {
         clockLabelEl.classList.toggle('is-low', low);
     }
 
+    // every cell of the line holds a glyph (given or inscribed)?
+    function lineDone(kind, idx) {
+        for (let i = 0; i < S.n; i++) {
+            const rr = kind === 'col' ? i : idx;
+            const cc = kind === 'col' ? idx : i;
+            if (!S.givens[rr][cc] && !S.user[rr][cc]) return false;
+        }
+        return true;
+    }
+
+    // The Warp / The Weft: finishing a line flashes the crossing line
+    function checkLines(r, c) {
+        const warp = hasRelic('warp') && lineDone('col', c);
+        const weft = hasRelic('weft') && lineDone('row', r);
+        if (!warp && !weft) return;
+        const until = Date.now() + 2500;
+        if (warp) {
+            for (let cc = 0; cc < S.n; cc++) S.linePeek[r + ',' + cc] = until;
+            toast('The Warp hums: the crossing row shows itself for a breath.', 1800);
+        }
+        if (weft) {
+            for (let rr = 0; rr < S.n; rr++) S.linePeek[rr + ',' + c] = until;
+            toast('The Weft hums: the crossing column shows itself for a breath.', 1800);
+        }
+        paintCells();
+        later(() => { if (S.screen === 'game') paintCells(); }, 2550);
+    }
+
+    // the Phoenix Plume: rise once with one heart instead of dying
+    function cheatDeath() {
+        const i = S.relics.indexOf('phoenix');
+        if (i < 0) return false;
+        S.relics.splice(i, 1);
+        S.hearts = 1;
+        toast('The Phoenix Plume ignites! You rise again with one heart.', 2600);
+        paintHud();
+        return true;
+    }
+
     function turnTimeout() {
         if (S.over || S.screen !== 'game') return;
         const def = FLOORS[S.floorIdx];
@@ -227,7 +273,9 @@ export function mountGame(root, opts) {
             later(() => { if (gridEl) gridEl.classList.remove('sk-shake'); }, 500);
         }
         paintHud();
-        if (S.hearts <= 0) { S.over = true; stopClock(); later(() => showEnd(false, false), 900); return; }
+        if (S.hearts <= 0) {
+            if (!cheatDeath()) { S.over = true; stopClock(); later(() => showEnd(false, false), 900); return; }
+        }
         resetClock();
     }
 
@@ -445,7 +493,8 @@ export function mountGame(root, opts) {
                 d.className = keep.filter((k) => d.classList.contains(k)).join(' ');
                 d.innerHTML = '';
                 const g = S.givens[r][c], u = S.user[r][c];
-                const peeking = Date.now() < S.peekUntil;
+                const nowMs = Date.now();
+                const peeking = nowMs < S.peekUntil || (S.linePeek[r + ',' + c] || 0) > nowMs;
                 if (g) {
                     if (S.fogged[r][c] && !peeking) {
                         d.classList.add('sk-fog');
@@ -519,7 +568,9 @@ export function mountGame(root, opts) {
             S.combo++;
             S.seq.push(v);
             if (S.seq.length > 4) S.seq.shift();
+            S.lastPlaced = v;
             checkSequences();
+            checkLines(r, c);
             const dmg = v + 2;
             S.hp = Math.max(0, S.hp - dmg);
             const mult = essenceMult();
@@ -588,7 +639,9 @@ export function mountGame(root, opts) {
         }
         later(() => { d.classList.remove('sk-wrong'); paintCells(); paintHud(); }, 600);
         paintHud();
-        if (S.hearts <= 0) { S.over = true; stopClock(); later(() => showEnd(false, false), 900); }
+        if (S.hearts <= 0) {
+            if (!cheatDeath()) { S.over = true; stopClock(); later(() => showEnd(false, false), 900); }
+        }
     }
 
     function isSolved() {
@@ -688,6 +741,11 @@ export function mountGame(root, opts) {
         const def = FLOORS[S.floorIdx];
         S.essence += (S.floorIdx + 1) * 50;
         S.hearts = Math.min(S.maxHearts, S.hearts + 1);
+        S.lastWordGain = 0;
+        if (hasRelic('lastword') && S.lastPlaced) {
+            S.lastWordGain = S.lastPlaced;
+            S.bonusTurnMs += S.lastPlaced * 1000;
+        }
         if (S.floorIdx === FLOORS.length - 1) { showEnd(true, false); return; }
         showReward(def);
     }
@@ -699,7 +757,9 @@ export function mountGame(root, opts) {
         const t = el('div', 'sk-reward');
         t.appendChild(el('div', 'sk-reward-bang', '🔓'));
         t.appendChild(el('div', 'sk-reward-title', 'The ' + def.name + ' breaks'));
-        t.appendChild(el('p', 'sk-reward-sub', 'The ' + def.warden.name + ' dissolves into loose numerals. You mend a heart and take one relic.'));
+        let sub = 'The ' + def.warden.name + ' dissolves into loose numerals. You mend a heart and take one relic.';
+        if (S.lastWordGain) sub += ' The Last Word: the closing ' + S.lastWordGain + ' adds +' + S.lastWordGain + 's to every turn.';
+        t.appendChild(el('p', 'sk-reward-sub', sub));
         const opts = pickRelics(3);
         const row = el('div', 'sk-relics-row');
         opts.forEach((rel) => {
@@ -781,10 +841,18 @@ export function mountGame(root, opts) {
     }
 
     function pickRelics(k) {
-        const pool = RELICS.slice();
+        // rare relics (Warp/Weft) draw at a tenth of the normal weight and never repeat
+        const pool = RELICS.filter((rel) => !(rel.rare && S.relics.indexOf(rel.id) >= 0));
         const out = [];
         while (out.length < k && pool.length) {
-            const i = Math.floor(S.rand() * pool.length);
+            let total = 0;
+            for (const rel of pool) total += rel.rare ? 1 : 10;
+            let roll = S.rand() * total;
+            let i = 0;
+            for (; i < pool.length - 1; i++) {
+                roll -= pool[i].rare ? 1 : 10;
+                if (roll <= 0) break;
+            }
             out.push(pool.splice(i, 1)[0]);
         }
         return out;
