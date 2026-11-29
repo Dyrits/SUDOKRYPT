@@ -263,16 +263,19 @@ export function mountGame(root, opts) {
     }
 
     function cellCandidates(r, c) {
+        // visibility rule (same as paintCells): a fogged given is unread,
+        // so it constrains nothing the player can reason from
+        const vis = (rr, cc) => S.fogged[rr][cc] ? 0 : (S.givens[rr][cc] || S.user[rr][cc]);
         const used = new Set();
         for (let i = 0; i < S.n; i++) {
-            used.add(S.givens[r][i] || S.user[r][i]);
-            used.add(S.givens[i][c] || S.user[i][c]);
+            used.add(vis(r, i));
+            used.add(vis(i, c));
         }
         const bbr = S.n === 6 ? 2 : (S.n === 4 ? 2 : 3);
         const bbc = S.n === 6 ? 3 : (S.n === 4 ? 2 : 3);
         const r0 = Math.floor(r / bbr) * bbr, c0 = Math.floor(c / bbc) * bbc;
         for (let rr = r0; rr < r0 + bbr; rr++) for (let cc = c0; cc < c0 + bbc; cc++) {
-            used.add(S.givens[rr][cc] || S.user[rr][cc]);
+            used.add(vis(rr, cc));
         }
         const out = [];
         for (let v = 1; v <= S.n; v++) if (!used.has(v)) out.push(v);
