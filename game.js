@@ -6,10 +6,10 @@ const FLOORS = [
     { name: 'Hall of Sixes', size: 6, clues: 15, warden: { name: 'Silt Golem', emoji: '🗿' }, lore: 'River-mud remembers every number ever drowned in it.' },
     { name: 'The Fog Archive', size: 6, clues: 13, mod: 'fog', warden: { name: 'Mist Wraith', emoji: '👻' }, lore: 'Some carved givens sleep under mist. Inscribe beside them to wake them.' },
     { name: 'Cursed Chapel', size: 6, clues: 12, mod: 'curse', warden: { name: 'Hex Abbot', emoji: '🧙' }, lore: 'His liturgy is subtraction. A mistake burns one of your placed glyphs.' },
-    { name: 'Descent of Nines', size: 9, clues: 36, warden: { name: 'Basalt Knight', emoji: '🛡️' }, lore: 'Nine glyphs. Nine oaths. He has never knelt.' },
+    { name: 'Descent of Nines', size: 9, clues: 36, edict: true, warden: { name: 'Basalt Knight', emoji: '🛡️' }, lore: 'Nine glyphs. Nine oaths. He has never knelt. His edict binds each turn to a marked line; obey, and the crypt pays half again.' },
     { name: 'The Drowned Ledger', size: 9, clues: 33, mod: 'fog', warden: { name: 'Drowned Scribe', emoji: '📜' }, lore: 'Her ledger is waterlogged. Mist hides the givens again.' },
-    { name: 'The Thorn Reliquary', size: 9, clues: 31, mod: 'thorns', warden: { name: 'Thorn Saint', emoji: '🌵' }, lore: 'A missed cell is gripped by thorns for a few breaths.' },
-    { name: 'The Ninth Seal', size: 9, clues: 29, mod: 'curse', boss: true, warden: { name: 'The Archivist', emoji: '💀' }, lore: 'The last Warden keeps the only book with every number. Burn his margins.' },
+    { name: 'The Thorn Reliquary', size: 9, clues: 31, mod: 'thorns', edict: true, warden: { name: 'Thorn Saint', emoji: '🌵' }, lore: 'A missed cell is gripped by thorns for a few breaths. The Saint\'s edict binds each turn to a marked line.' },
+    { name: 'The Ninth Seal', size: 9, clues: 29, mod: 'curse', edict: true, boss: true, warden: { name: 'The Archivist', emoji: '💀' }, lore: 'The last Warden keeps the only book with every number. Burn his margins. His edict binds each turn to a marked line.' },
 ];
 
 // floor numbers after which the peddler opens his shop (Dylan, 02:05: keep 2/3/4 size split, shops just before growth = after 2 and 5)
@@ -59,6 +59,7 @@ export function mountGame(root, opts) {
         relics: [], sigilCharges: 0, hintsLeft: 0, bonusHints: 0,
         relicStacks: {}, flashCharges: 0, peekUntil: 0, seq: [],
         bonusTurnMs: 0, lastPlaced: 0, lastWordGain: 0, linePeek: {},
+        edict: null,
         mistakes: 0, glyphsPlaced: 0, runStart: 0,
         // floor state
         n: 0, solution: null, givens: null, user: null,
@@ -138,6 +139,7 @@ export function mountGame(root, opts) {
         S.bonusHints = 0;
         S.seq = [];
         S.linePeek = {};
+        S.edict = null;
         if (hasRelic('candle')) S.flashCharges++;
         // fog: hide about a third of givens
         if (def.mod === 'fog') {
@@ -166,7 +168,8 @@ export function mountGame(root, opts) {
         S.coachStep = (i === 0) ? 0 : -1;
         renderGame();
         if (S.coachStep < 0) startClock();
-        if (def.mod || def.boss || i === 0) {
+        if (def.edict) issueEdict();
+        if (def.mod || def.boss || def.edict || i === 0) {
             toast(def.lore, 4200);
         }
     }
@@ -242,6 +245,38 @@ export function mountGame(root, opts) {
         }
         paintCells();
         later(() => { if (S.screen === 'game') paintCells(); }, 2550);
+    }
+
+    // ---------- the Edict (advanced floors): each inscribe must land in the marked line ----------
+    function inEdict(r, c) {
+        const e = S.edict;
+        if (!e) return true;
+        if (e.kind === 'row') return r === e.idx;
+        if (e.kind === 'col') return c === e.idx;
+        return Math.floor(r / 3) === Math.floor(e.idx / 3) && Math.floor(c / 3) === e.idx % 3;
+    }
+
+    function issueEdict() {
+        if (!FLOORS[S.floorIdx].edict || S.over) { S.edict = null; return; }
+        const kinds = ['row', 'col', 'box'];
+        for (let tries = 0; tries < 40; tries++) {
+            const kind = kinds[Math.floor(S.rand() * 3)];
+            const idx = Math.floor(S.rand() * S.n);
+            let open = 0;
+            for (let i = 0; i < S.n; i++) {
+                const rr = kind === 'row' ? idx : (kind === 'col' ? i : Math.floor(idx / 3) * 3 + Math.floor(i / 3));
+                const cc = kind === 'col' ? idx : (kind === 'row' ? i : (idx % 3) * 3 + (i % 3));
+                if (!S.givens[rr][cc] && !S.user[rr][cc] && !S.thorned[rr + ',' + cc]) open++;
+            }
+            if (open > 0) {
+                S.edict = { kind, idx };
+                paintCells();
+                toast('The Warden\'s edict: your next glyph belongs to the marked ' + (kind === 'box' ? 'region' : kind) + '. Obey, and it pays half again.', 2200);
+                return;
+            }
+        }
+        S.edict = null;
+        paintCells();
     }
 
     // the Phoenix Plume: rise once with one heart instead of dying
@@ -514,6 +549,7 @@ export function mountGame(root, opts) {
                     d.appendChild(el('span', 'sk-val', String(u)));
                 }
                 if (S.thorned[r + ',' + c]) d.classList.add('sk-thorned');
+                if (S.edict && inEdict(r, c)) d.classList.add('sk-edict');
                 if (S.selected && S.selected[0] === r && S.selected[1] === c) d.classList.add('sk-sel');
             }
         }
@@ -549,6 +585,11 @@ export function mountGame(root, opts) {
         if (S.over || S.paused || !S.selected) return;
         const r = S.selected[0], c = S.selected[1];
         if (S.givens[r][c]) { shakeCell(r, c); return; }
+        if (S.edict && !inEdict(r, c)) {
+            shakeCell(r, c);
+            toast('The Edict holds. Your glyph belongs to the marked ' + (S.edict.kind === 'box' ? 'region' : S.edict.kind) + '.', 1600);
+            return;
+        }
         const key = r + ',' + c;
         if (S.thorned[key]) { shakeCell(r, c); toast('Thorns hold this cell.', 1200); return; }
         if (S.user[r][c]) { shakeCell(r, c); return; }
@@ -576,6 +617,7 @@ export function mountGame(root, opts) {
             const mult = essenceMult();
             let gain = Math.round(dmg * 10 * mult);
             if (hasRelic('obol')) gain += Math.round(leftSec * 10 * mult);
+            if (S.edict) gain = Math.round(gain * 1.5);
             S.essence += gain;
             paintCells();
             floatDmg(r, c, dmg);
@@ -583,6 +625,7 @@ export function mountGame(root, opts) {
             if (FLOORS[S.floorIdx].mod === 'fog') revealFogAround(r, c);
             paintHud();
             if (S.coachStep === 1) { S.coachStep = 2; coach(); }
+            if (FLOORS[S.floorIdx].edict) issueEdict();
             if (isSolved()) { later(() => floorComplete(), 450); }
         } else {
             mistake(r, c);
@@ -639,6 +682,7 @@ export function mountGame(root, opts) {
         }
         later(() => { d.classList.remove('sk-wrong'); paintCells(); paintHud(); }, 600);
         paintHud();
+        if (FLOORS[S.floorIdx].edict && !S.over) issueEdict();
         if (S.hearts <= 0) {
             if (!cheatDeath()) { S.over = true; stopClock(); later(() => showEnd(false, false), 900); }
         }
