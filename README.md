@@ -39,11 +39,16 @@ Then open the printed URL.
 - Watch the turn glass above the board: inscribe before it empties.
 - Use Pause whenever you must; the board sleeps under a veil.
 - Break all nine seals to empty the Number Crypt.
+- Twin Serpents: some 9x9 seals also bind both diagonals (tinted, with a diamond marker). Each diagonal holds every glyph once.
+- Fog: hidden givens wake when you inscribe beside them. Fog floors are always solvable by forced moves alone.
+- The Chronicle (title screen) keeps your records and unlocks Mementos: Candleglow (win once), The Second Peddler (flawless win), Edict Appeal relic (3 wins). Stored in this browser only.
+- The mistake counter counts every error and run-out glass, even when a Warding Sigil saves the heart. Turns last 30s on 4x4/6x6 and 42s on 9x9.
 
 ## Roadmap
 
 - [ ] Balance pass on essence prices at the peddler
-- [ ] Saved best essence per delve
+- [x] Saved records per delve (Chronicle)
+- [ ] More Mementos and Warden variations
 
 ## Contributing
 
