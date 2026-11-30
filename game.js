@@ -20,11 +20,57 @@ const SHOP_ITEMS = [
     { id: 'sight', emoji: '👁️', name: 'Rune of Sight', text: 'One extra reveal on the next floor: the true glyph appears in your selected hollow.', cost: 800, stock: 1 },
     { id: 'vial', emoji: '⚗️', name: 'Heart Vial', text: '+1 max heart, and mend one right now.', cost: 1500, stock: 1 },
     { id: 'flash', emoji: '🕯️', name: 'Candleflash', text: 'One glimpse of the whole true grid. Remember fast.', cost: 500, stock: 2 },
+    { id: 'torch', emoji: '🔥', name: 'Torch of Revealing', text: 'Burns away all fog on your next foggy floor.', cost: 700, stock: 1 },
 ];
+
+// The Second Peddler (Chronicle memento): late shop after Seal 6, so a Torch
+// can still reach Seal 7's fog and late essence has somewhere to go
+const SHOP2_AFTER_FLOOR = 6;
+const SHOP2_ITEMS = [
+    { id: 'torch', emoji: '🔥', name: 'Torch of Revealing', text: 'Burns away all fog on your next foggy floor.', cost: 700, stock: 2 },
+    { id: 'mend', emoji: '❤️', name: 'Mend a Heart', text: 'Knit one lost heart back together.', cost: 600, stock: 2 },
+    { id: 'sigil', emoji: '🛡️', name: 'Warding Sigil', text: 'Absorbs your next mistake or run-out glass instead of a heart.', cost: 1000, stock: 1 },
+    { id: 'flash', emoji: '🕯️', name: 'Candleflash', text: 'One glimpse of the whole true grid. Remember fast.', cost: 500, stock: 2 },
+];
+
+// relics that still do something when taken twice (everything else leaves the pool once owned)
+const STACKABLE_RELICS = ['heart', 'sigil', 'candle', 'phoenix'];
+
+// ---------- the Chronicle: lasting records and mementos across delves ----------
+const CHRONICLE_KEY = 'sudokrypt.chronicle.v1';
+const MEMENTOS = [
+    { id: 'candleglow', emoji: '🕯️', name: 'Candleglow', text: 'Begin every delve with one Candleflash.', how: 'Break the Ninth Seal.' },
+    { id: 'peddler2', emoji: '🪙', name: 'The Second Peddler', text: 'Another peddler waits after Seal 6, with stranger stock.', how: 'Win a delve without a single mistake.' },
+];
+
+function defaultChronicle() {
+    return {
+        delves: 0, wins: 0, bestEssence: 0, deepestSeal: 0, flawlessWins: 0, bestWinMs: null,
+        unlocked: { candleglow: false, peddler2: false, appeal: false }, memento: null,
+    };
+}
+
+function loadChronicle() {
+    try {
+        const raw = localStorage.getItem(CHRONICLE_KEY);
+        if (raw) {
+            const c = JSON.parse(raw);
+            if (c && typeof c === 'object') {
+                const d = defaultChronicle();
+                return Object.assign(d, c, { unlocked: Object.assign(d.unlocked, c.unlocked || {}) });
+            }
+        }
+    } catch (e) { /* private mode or old data: play without a Chronicle */ }
+    return defaultChronicle();
+}
+
+function saveChronicle(chronicle) {
+    try { localStorage.setItem(CHRONICLE_KEY, JSON.stringify(chronicle)); } catch (e) { /* no storage, no Chronicle */ }
+}
 
 const RELICS = [
     { id: 'heart', emoji: '❤️', name: 'Heart Vial', text: '+1 max heart, and mend one right now.' },
-    { id: 'lantern', emoji: '🏮', name: 'Lantern of Truths', text: 'Three glyphs reveal themselves at the start of every floor.' },
+    { id: 'lantern', emoji: '🏮', name: 'Lantern of Truths', text: 'Two glyphs reveal themselves at the start of every floor.' },
     { id: 'sigil', emoji: '🛡️', name: 'Warding Sigil', text: 'Absorbs your next mistake or run-out glass instead of a heart. Stackable.' },
     { id: 'stylus', emoji: '✒️', name: 'Gilded Stylus', text: 'Every essence gain is half again as rich (x1.5).' },
     { id: 'hourglass', emoji: '⌛', name: 'Still Hourglass', text: 'Thorns can no longer hold your cells.' },
@@ -32,13 +78,17 @@ const RELICS = [
     { id: 'sundial', emoji: '⏳', name: 'Gilded Sundial', text: 'The turn glass holds 8 more seconds of sand.' },
     { id: 'obol', emoji: '🪙', name: "Hoarder's Obol", text: 'Sand left in the glass when you inscribe a true glyph mints bonus essence.' },
     { id: 'dareflame', emoji: '🔥', name: 'Dareflame', text: 'The turn glass runs 10 seconds shorter, but all essence gains double.' },
-    { id: 'candle', emoji: '🕯️', name: 'Candle of Insight', text: 'Start each floor with a Candleflash: a 2.5s glimpse of the whole true grid. Taking it again lengthens the glimpse.' },
+    { id: 'candle', emoji: '🕯️', name: 'Candle of Insight', text: 'Start each floor with a Flash charge. Tap Flash to glimpse the whole true grid for 2s. Taking it again lengthens the glimpse.' },
     { id: 'ladder', emoji: '🪜', name: 'The Ladder', text: 'Four ascending true glyphs in a row (like 3-4-5-6) earn a Candleflash.' },
     { id: 'echo', emoji: '🔁', name: 'Twin Echo', text: 'Two equal true glyphs in a row mint bonus essence.' },
     { id: 'downbeat', emoji: '🎼', name: 'The Downbeat', text: 'Three descending true glyphs in a row (like 5-4-3) pour 3 seconds of sand back into the glass.' },
     { id: 'sandbank', emoji: '🏺', name: 'The Sandbank', text: 'Sand left in the glass when you turn it over carries into the next turn. It stacks without limit.' },
     { id: 'phoenix', emoji: '🪶', name: 'Phoenix Plume', text: 'When your last heart gutters out, you rise again with one heart. One use, then it is ash.' },
     { id: 'lastword', emoji: '📯', name: 'The Last Word', text: 'The glyph that breaks a seal joins your glass: +Xs per turn for the rest of the delve, X being that glyph. Seals stack.' },
+    { id: 'mothwing', emoji: '🦋', name: 'Mothwing Lantern', text: 'True glyphs stir the mist diagonally too: fog wakes all around them.' },
+    { id: 'anchor', emoji: '⚓', name: 'Anchor of Rhythm', text: 'The first mistake on each floor does not break your combo.' },
+    { id: 'scholar', emoji: '🎓', name: "Scholar's Mark", text: "Obeying the Warden's edict pays double essence instead of half again." },
+    { id: 'appeal', emoji: '⚖️', name: 'Edict Appeal', text: 'Once per floor, refuse the edict and hear a new one.', locked: true },
     { id: 'warp', emoji: '🧵', name: 'The Warp', rare: true, text: 'Finish a column and the row crossing your final glyph is revealed for a breath.' },
     { id: 'weft', emoji: '🪡', name: 'The Weft', rare: true, text: 'Finish a row and the column crossing your final glyph is revealed for a breath.' },
 ];
@@ -57,10 +107,12 @@ export function mountGame(root, opts) {
         seed: 0, rand: null, screen: 'title',
         floorIdx: 0, hearts: 3, maxHearts: 3, essence: 0,
         relics: [], sigilCharges: 0, hintsLeft: 0, bonusHints: 0,
-        relicStacks: {}, flashCharges: 0, peekUntil: 0, seq: [],
+        relicStacks: {}, flashCharges: 0, peekUntil: 0, fogPeekUntil: 0, seq: [],
         bonusTurnMs: 0, lastPlaced: 0, lastWordGain: 0, linePeek: {},
         edict: null,
         mistakes: 0, glyphsPlaced: 0, runStart: 0,
+        chronicle: loadChronicle(),
+        appealLeft: 0, anchorSpent: false, torches: 0, diag: false,
         // floor state
         n: 0, solution: null, givens: null, user: null,
         fogged: null, thorned: null, selected: null,
@@ -75,6 +127,9 @@ export function mountGame(root, opts) {
     function stopClock() { if (clockTimer) { clearInterval(clockTimer); clockTimer = null; } }
 
     function hasRelic(id) { return S.relics.indexOf(id) >= 0; }
+
+    // names may already carry their article ('The Fog Archive', 'The Archivist')
+    function theName(name) { return /^the /i.test(name) ? name : 'The ' + name; }
 
     // ---------- screens ----------
     const wrap = el('div', 'sk');
@@ -103,11 +158,53 @@ export function mountGame(root, opts) {
             '<p><b>Mistakes cost hearts.</b> Lose them all and the crypt keeps you. Choose a relic after every floor. Die, and the delve begins anew.</p>' +
             '<p><b>A peddler waits after Seals ' + SHOP_AFTER_FLOORS.join(' and ') + '.</b> Essence buys mending, wards and reveals, but only for the delve that minted it.</p>';
         t.appendChild(rules);
+        if (S.chronicle.delves > 0) t.appendChild(chroniclePanel());
         const btn = el('button', 'sk-btn sk-btn-big', 'Begin the descent');
         btn.type = 'button';
         btn.addEventListener('click', startRun);
         t.appendChild(btn);
         wrap.appendChild(t);
+    }
+
+    function mementoActive(id) {
+        return S.chronicle.memento === id && !!S.chronicle.unlocked[id];
+    }
+
+    function chroniclePanel() {
+        const c = S.chronicle;
+        const box = el('div', 'sk-chronicle');
+        box.appendChild(el('div', 'sk-chronicle-title', '📖 The Chronicle'));
+        const recs = el('div', 'sk-chronicle-recs');
+        const lines = [
+            c.delves + (c.delves === 1 ? ' delve' : ' delves') + ' · ' + c.wins + (c.wins === 1 ? ' win' : ' wins'),
+            'Deepest seal: ' + c.deepestSeal + ' of 9',
+            'Best essence: ✦ ' + c.bestEssence,
+        ];
+        if (c.flawlessWins > 0) lines.push('Flawless wins: ' + c.flawlessWins);
+        if (c.bestWinMs) {
+            const m = Math.floor(c.bestWinMs / 60000), s = Math.floor((c.bestWinMs % 60000) / 1000);
+            lines.push('Fastest win: ' + m + ':' + String(s).padStart(2, '0'));
+        }
+        lines.forEach((line) => recs.appendChild(el('div', 'sk-chronicle-rec', line)));
+        box.appendChild(recs);
+        const mrow = el('div', 'sk-mementos');
+        MEMENTOS.forEach((m) => {
+            const un = !!c.unlocked[m.id];
+            const b = el('button', 'sk-memento-btn' + (un ? '' : ' is-locked') + (c.memento === m.id && un ? ' is-sel' : ''));
+            b.type = 'button';
+            b.appendChild(el('div', 'sk-memento-head', m.emoji + ' ' + m.name));
+            b.appendChild(el('div', 'sk-memento-text', un ? m.text : 'Locked. ' + m.how));
+            if (un) {
+                b.addEventListener('click', () => {
+                    S.chronicle.memento = S.chronicle.memento === m.id ? null : m.id;
+                    saveChronicle(S.chronicle);
+                    showTitle();
+                });
+            }
+            mrow.appendChild(b);
+        });
+        box.appendChild(mrow);
+        return box;
     }
 
     function startRun() {
@@ -116,8 +213,12 @@ export function mountGame(root, opts) {
         S.floorIdx = 0; S.hearts = 3; S.maxHearts = 3; S.essence = 0;
         S.relics = []; S.sigilCharges = 0; S.mistakes = 0; S.glyphsPlaced = 0;
         S.bonusHints = 0;
-        S.relicStacks = {}; S.flashCharges = 0; S.peekUntil = 0; S.seq = [];
+        S.relicStacks = {}; S.peekUntil = 0; S.seq = [];
         S.bonusTurnMs = 0; S.lastPlaced = 0; S.lastWordGain = 0; S.linePeek = {};
+        S.flashCharges = mementoActive('candleglow') ? 1 : 0;
+        S.appealLeft = 0; S.anchorSpent = false; S.torches = 0; S.diag = false;
+        S.chronicle.delves++;
+        saveChronicle(S.chronicle);
         S.runStart = Date.now();
         startFloor(0);
     }
@@ -130,7 +231,11 @@ export function mountGame(root, opts) {
         S.n = n; S.over = false; S.combo = 0; S.selected = null;
         S.paused = false; S.turnEnd = 0; S.pauseLeft = -1;
         S.thorned = {};
-        const gen = generatePuzzle(n, def.clues, S.rand);
+        S.anchorSpent = false;
+        S.appealLeft = hasRelic('appeal') ? 1 : 0;
+        // The Twin Serpents: some 9x9 floors bind both diagonals as well
+        S.diag = (n === 9 && S.rand() < 0.4);
+        const gen = generatePuzzle(n, def.clues, S.rand, S.diag);
         S.solution = gen.solution;
         S.givens = gen.puzzle.map((row) => row.slice());
         S.user = Array.from({ length: n }, () => Array(n).fill(0));
@@ -140,11 +245,28 @@ export function mountGame(root, opts) {
         S.seq = [];
         S.linePeek = {};
         S.edict = null;
+        S.fogPeekUntil = 0;
         if (hasRelic('candle')) S.flashCharges++;
-        // fog: hide about a third of givens
+        // fog: hide about a third of givens (a lit Torch burns it off first)
         if (def.mod === 'fog') {
-            for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-                if (S.givens[r][c] && S.rand() < 0.35) S.fogged[r][c] = true;
+            if (S.torches > 0) {
+                S.torches--;
+                later(() => toast('The Torch of Revealing burns the mist away before it can settle.', 2600), 600);
+            } else {
+                for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+                    if (S.givens[r][c] && S.rand() < 0.25) S.fogged[r][c] = true;
+                }
+                // The mist is a memory challenge, never a wall: it shows what
+                // it hides for a breath when you arrive (like the Candleflash),
+                // and it thins as you inscribe, so every hidden given is always
+                // reachable by play alone.
+                let anyFog = false;
+                for (let r = 0; r < n && !anyFog; r++) for (let c = 0; c < n; c++) if (S.fogged[r][c]) { anyFog = true; break; }
+                if (anyFog) {
+                    S.fogPeekUntil = Date.now() + 3000;
+                    later(() => { if (S.screen === 'game') paintCells(); }, 3000);
+                    later(() => toast('The mist swirls and shows what it hides, for a breath. Remember it. It thins as you inscribe.', 2800), 400);
+                }
             }
         }
         // warden HP = total damage the grid can deal
@@ -157,7 +279,7 @@ export function mountGame(root, opts) {
             let revealed = 0;
             const empt = [];
             for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!S.givens[r][c]) empt.push([r, c]);
-            while (revealed < 3 && empt.length) {
+            while (revealed < 2 && empt.length) {
                 const k = Math.floor(S.rand() * empt.length);
                 const rc = empt.splice(k, 1)[0];
                 S.givens[rc[0]][rc[1]] = S.solution[rc[0]][rc[1]];
@@ -172,11 +294,16 @@ export function mountGame(root, opts) {
         if (def.mod || def.boss || def.edict || i === 0) {
             toast(def.lore, 4200);
         }
+        if (S.diag) {
+            later(() => toast('The Twin Serpents coil through this floor: both diagonals must hold every glyph once.', 4200), 800);
+        }
     }
 
     // ---------- turn clock ----------
     function turnLimit() {
-        return 30000 + (hasRelic('sundial') ? 8000 : 0) - (hasRelic('dareflame') ? 10000 : 0) + S.bonusTurnMs;
+        // 30s reads right up to 6x6; the nine-wide seals take real scanning
+        const base = S.n >= 9 ? 42000 : 30000;
+        return base + (hasRelic('sundial') ? 8000 : 0) - (hasRelic('dareflame') ? 10000 : 0) + S.bonusTurnMs;
     }
 
     function essenceMult() {
@@ -277,6 +404,10 @@ export function mountGame(root, opts) {
         for (let rr = r0; rr < r0 + bbr; rr++) for (let cc = c0; cc < c0 + bbc; cc++) {
             used.add(vis(rr, cc));
         }
+        if (S.diag) {
+            if (r === c) { for (let i = 0; i < S.n; i++) used.add(vis(i, i)); }
+            if (r + c === S.n - 1) { for (let i = 0; i < S.n; i++) used.add(vis(i, S.n - 1 - i)); }
+        }
         const out = [];
         for (let v = 1; v <= S.n; v++) if (!used.has(v)) out.push(v);
         return out;
@@ -300,6 +431,18 @@ export function mountGame(root, opts) {
                 if (rr !== r || cc !== c) boxCells.push([rr, cc]);
             }
             units.push(rowCells, colCells, boxCells);
+            if (S.diag) {
+                if (r === c) {
+                    const d = [];
+                    for (let i = 0; i < S.n; i++) if (i !== r) d.push([i, i]);
+                    units.push(d);
+                }
+                if (r + c === S.n - 1) {
+                    const d = [];
+                    for (let i = 0; i < S.n; i++) if (i !== r) d.push([i, S.n - 1 - i]);
+                    units.push(d);
+                }
+            }
             for (const unit of units) {
                 let fitsElsewhere = false;
                 for (const cell of unit) {
@@ -325,6 +468,28 @@ export function mountGame(root, opts) {
         } else {
             edictEl.style.display = 'none';
         }
+        paintAppeal();
+    }
+
+    function paintAppeal() {
+        if (!appealEl) return;
+        const show = S.edict && FLOORS[S.floorIdx].edict && hasRelic('appeal') && S.appealLeft > 0 && !S.over;
+        appealEl.style.display = show ? 'inline-block' : 'none';
+        if (show) appealEl.textContent = '⚖️ Appeal the edict (' + S.appealLeft + ')';
+    }
+
+    // Edict Appeal: refuse the Warden's line once per floor and hear a new one
+    function appealEdict() {
+        if (S.appealLeft <= 0 || !S.edict || S.over || S.paused) return;
+        S.appealLeft--;
+        const prev = S.edict;
+        issueEdict();
+        if (S.edict && S.edict.kind === prev.kind && S.edict.idx === prev.idx) {
+            toast('You appeal, but the Warden names the same line again. His patience is not yours.', 2200);
+        } else {
+            toast('You appeal. The Warden grumbles and names another line.', 2000);
+        }
+        paintAppeal();
     }
 
     function issueEdict() {
@@ -359,11 +524,17 @@ export function mountGame(root, opts) {
         toast('The Warden\'s edict: your next glyph belongs to ' + edictText(S.edict) + '. Obey, and it pays half again.', 2200);
     }
 
-    // the Phoenix Plume: rise once with one heart instead of dying
+    // the Phoenix Plume: rise once with one heart instead of dying.
+    // Each plume held is one rising; the stack counter is the truth, since
+    // S.relics holds an id only once no matter how many were taken.
     function cheatDeath() {
-        const i = S.relics.indexOf('phoenix');
-        if (i < 0) return false;
-        S.relics.splice(i, 1);
+        const left = S.relicStacks.phoenix || 0;
+        if (left <= 0) return false;
+        S.relicStacks.phoenix = left - 1;
+        if (S.relicStacks.phoenix === 0) {
+            const i = S.relics.indexOf('phoenix');
+            if (i >= 0) S.relics.splice(i, 1);
+        }
         S.hearts = 1;
         toast('The Phoenix Plume ignites! You rise again with one heart.', 2600);
         paintHud();
@@ -375,13 +546,13 @@ export function mountGame(root, opts) {
         const def = FLOORS[S.floorIdx];
         S.combo = 0;
         S.seq = [];
+        S.mistakes++;
         if (S.sigilCharges > 0) {
             S.sigilCharges--;
             toast('The sands run out, but the Warding Sigil shatters in your place.', 2400);
         } else {
             S.hearts--;
-            S.mistakes++;
-            toast('The sands run out! The ' + def.warden.name + ' takes a heart. -1 ♥', 2400);
+            toast('The sands run out! ' + theName(def.warden.name) + ' takes a heart. -1 ♥', 2400);
         }
         if (gridEl) {
             gridEl.classList.add('sk-shake');
@@ -444,7 +615,7 @@ export function mountGame(root, opts) {
     }
 
     // ---------- game screen ----------
-    let gridEl, hudEl, padEl, coachEl, toastEl, hpBarEl, comboEl, clockFillEl, clockLabelEl, veilEl, edictEl;
+    let gridEl, hudEl, padEl, coachEl, toastEl, hpBarEl, comboEl, clockFillEl, clockLabelEl, veilEl, edictEl, appealEl, serpentEl;
 
     function renderGame() {
         S.screen = 'game';
@@ -528,6 +699,14 @@ export function mountGame(root, opts) {
         edictEl = el('div', 'sk-edictlabel');
         edictEl.style.display = 'none';
         gamePanel.appendChild(edictEl);
+        appealEl = el('button', 'sk-appeal', '');
+        appealEl.type = 'button';
+        appealEl.style.display = 'none';
+        appealEl.addEventListener('click', appealEdict);
+        gamePanel.appendChild(appealEl);
+        serpentEl = el('div', 'sk-serpentlabel', '🐍 Twin Serpents: both diagonals must hold every glyph once');
+        serpentEl.style.display = S.diag ? 'block' : 'none';
+        gamePanel.appendChild(serpentEl);
         gamePanel.appendChild(boardWrap);
         gamePanel.appendChild(coachEl);
         gamePanel.appendChild(toastEl);
@@ -614,7 +793,7 @@ export function mountGame(root, opts) {
                 const nowMs = Date.now();
                 const peeking = nowMs < S.peekUntil || (S.linePeek[r + ',' + c] || 0) > nowMs;
                 if (g) {
-                    if (S.fogged[r][c] && !peeking) {
+                    if (S.fogged[r][c] && !peeking && nowMs >= S.fogPeekUntil) {
                         d.classList.add('sk-fog');
                         d.appendChild(el('span', 'sk-fogmark', '~'));
                     } else if (S.fogged[r][c]) {
@@ -632,6 +811,7 @@ export function mountGame(root, opts) {
                     d.appendChild(el('span', 'sk-val', String(u)));
                 }
                 if (S.thorned[r + ',' + c]) d.classList.add('sk-thorned');
+                if (S.diag && (r === c || r + c === n - 1)) d.classList.add('sk-diag');
                 if (S.edict && inEdict(r, c)) d.classList.add('sk-edict');
                 if (S.selected && S.selected[0] === r && S.selected[1] === c) d.classList.add('sk-sel');
             }
@@ -670,7 +850,9 @@ export function mountGame(root, opts) {
         if (S.givens[r][c]) { shakeCell(r, c); return; }
         if (S.edict && !inEdict(r, c)) {
             shakeCell(r, c);
-            toast('The Edict holds. Your glyph belongs to ' + edictText(S.edict) + '.', 1600);
+            toast('The Edict holds. Your glyph belongs to ' + edictText(S.edict) + '.', 2600);
+            const eEl = document.querySelector('.sk-edictlabel');
+            if (eEl) { eEl.classList.remove('sk-edict-pulse'); void eEl.offsetWidth; eEl.classList.add('sk-edict-pulse'); }
             return;
         }
         const key = r + ',' + c;
@@ -700,12 +882,26 @@ export function mountGame(root, opts) {
             const mult = essenceMult();
             let gain = Math.round(dmg * 10 * mult);
             if (hasRelic('obol')) gain += Math.round(leftSec * 10 * mult);
-            if (S.edict) gain = Math.round(gain * 1.5);
+            if (S.edict) gain = Math.round(gain * (hasRelic('scholar') ? 2 : 1.5));
             S.essence += gain;
             paintCells();
             floatDmg(r, c, dmg);
-            // fog reveal around this cell
-            if (FLOORS[S.floorIdx].mod === 'fog') revealFogAround(r, c);
+            // fog reveal around this cell; the mist also thins as you inscribe
+            if (FLOORS[S.floorIdx].mod === 'fog') {
+                revealFogAround(r, c);
+                if (S.glyphsPlaced % 4 === 0) {
+                    const hid = [];
+                    for (let rr = 0; rr < S.n; rr++) for (let cc = 0; cc < S.n; cc++) if (S.fogged[rr][cc]) hid.push([rr, cc]);
+                    if (hid.length) {
+                        const rc = hid[Math.floor(S.rand() * hid.length)];
+                        S.fogged[rc[0]][rc[1]] = false;
+                        const dEl = cellEl(rc[0], rc[1]);
+                        if (dEl) dEl.classList.add('sk-unfog');
+                        paintCells();
+                        toast('The mist thins.', 1200);
+                    }
+                }
+            }
             paintHud();
             if (S.coachStep === 1) { S.coachStep = 2; coach(); }
             if (FLOORS[S.floorIdx].edict) issueEdict();
@@ -715,9 +911,15 @@ export function mountGame(root, opts) {
         }
     }
 
+    // Can this fogged floor be finished by forced moves only? Simulates naked
+    // singles against the visible givens; each forced placement wakes the mist
+    // beside it, exactly as play does. No hidden singles: under mist they are
+    // guesswork dressed as logic.
     function revealFogAround(r, c) {
         const n = S.n;
-        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        const dirs = hasRelic('mothwing')
+            ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+            : [[1, 0], [-1, 0], [0, 1], [0, -1]];
         let any = false;
         for (const d of dirs) {
             const rr = r + d[0], cc = c + d[1];
@@ -732,15 +934,20 @@ export function mountGame(root, opts) {
 
     function mistake(r, c) {
         const def = FLOORS[S.floorIdx];
-        S.combo = 0;
+        if (hasRelic('anchor') && !S.anchorSpent) {
+            S.anchorSpent = true;
+            later(() => toast('The Anchor of Rhythm holds. Your combo survives.', 1800), 2300);
+        } else {
+            S.combo = 0;
+        }
         S.seq = [];
+        S.mistakes++;
         if (S.sigilCharges > 0) {
             S.sigilCharges--;
             toast('The Warding Sigil shatters. Your heart holds.', 2200);
         } else {
             S.hearts--;
-            S.mistakes++;
-            toast('The ' + def.warden.name + ' strikes! -1 ♥', 2200);
+            toast(theName(def.warden.name) + ' strikes! -1 ♥', 2200);
         }
         const d = cellEl(r, c);
         d.classList.add('sk-wrong');
@@ -836,10 +1043,16 @@ export function mountGame(root, opts) {
         if (S.flashCharges <= 0 || S.over || S.paused || S.screen !== 'game') return;
         S.flashCharges--;
         const stacks = S.relicStacks.candle || 0;
-        const dur = 2500 + 750 * Math.max(0, stacks - 1);
+        const dur = 2000 + 750 * Math.max(0, stacks - 1);
         S.peekUntil = Date.now() + dur;
         paintCells();
-        renderPadFresh();
+        // update the Flash button in place: rebuilding the pad mid-glimpse makes
+        // a click on the old buttons vanish without a word
+        const fb = document.querySelector('.sk-flash');
+        if (fb) {
+            if (S.flashCharges > 0) fb.textContent = '🕯️ Flash (' + S.flashCharges + ')';
+            else fb.remove();
+        }
         toast('The candle flares. Remember the grid!', 1400);
         later(() => {
             if (Date.now() >= S.peekUntil) {
@@ -883,8 +1096,8 @@ export function mountGame(root, opts) {
         clear();
         const t = el('div', 'sk-reward');
         t.appendChild(el('div', 'sk-reward-bang', '🔓'));
-        t.appendChild(el('div', 'sk-reward-title', 'The ' + def.name + ' breaks'));
-        let sub = 'The ' + def.warden.name + ' dissolves into loose numerals. You mend a heart and take one relic.';
+        t.appendChild(el('div', 'sk-reward-title', theName(def.name) + ' breaks'));
+        let sub = theName(def.warden.name) + ' dissolves into loose numerals. You mend a heart and take one relic.';
         if (S.lastWordGain) sub += ' The Last Word: the closing ' + S.lastWordGain + ' adds +' + S.lastWordGain + 's to every turn.';
         t.appendChild(el('p', 'sk-reward-sub', sub));
         const opts = pickRelics(3);
@@ -898,8 +1111,13 @@ export function mountGame(root, opts) {
             card.addEventListener('click', () => {
                 applyRelic(rel.id);
                 const cleared = S.floorIdx + 1; // floor number just broken
-                if (SHOP_AFTER_FLOORS.indexOf(cleared) >= 0) showShop(cleared);
-                else startFloor(cleared);
+                if (SHOP_AFTER_FLOORS.indexOf(cleared) >= 0) {
+                    showShop(cleared, SHOP_ITEMS, 'A peddler blocks the stair', 'He trades in candle-smoke and promises. Essence spends here, only on this delve.');
+                } else if (cleared === SHOP2_AFTER_FLOOR && mementoActive('peddler2')) {
+                    showShop(cleared, SHOP2_ITEMS, 'A second peddler steps from the dark', 'The Chronicle opens doors. His stock is stranger, and your late essence is still good here.');
+                } else {
+                    descendTo(cleared);
+                }
             });
             row.appendChild(card);
         });
@@ -907,29 +1125,40 @@ export function mountGame(root, opts) {
         wrap.appendChild(t);
     }
 
-    // ---------- peddler shop (essence spends only on this delve) ----------
-    function showShop(cleared) {
+    // a beat of cover while the next floor's puzzle is carved (serpent 9x9s can
+    // take a moment), so the click never feels like a freeze
+    function descendTo(cleared) {
+        clear();
+        const t = el('div', 'sk-reward');
+        t.appendChild(el('div', 'sk-reward-bang', '🕯️'));
+        t.appendChild(el('div', 'sk-reward-title', 'The crypt reshapes itself...'));
+        wrap.appendChild(t);
+        later(() => startFloor(cleared), 60);
+    }
+
+    // ---------- peddler shops (essence spends only on this delve) ----------
+    function showShop(cleared, items, title, sub) {
         S.screen = 'shop';
         stopClock();
         clear();
         const stock = {};
-        SHOP_ITEMS.forEach((it) => { stock[it.id] = it.stock; });
+        items.forEach((it) => { stock[it.id] = it.stock; });
         const t = el('div', 'sk-reward');
         t.appendChild(el('div', 'sk-reward-bang', '🪙'));
-        t.appendChild(el('div', 'sk-reward-title', 'A peddler blocks the stair'));
-        t.appendChild(el('p', 'sk-reward-sub', 'He trades in candle-smoke and promises. Essence spends here, only on this delve.'));
+        t.appendChild(el('div', 'sk-reward-title', title));
+        t.appendChild(el('p', 'sk-reward-sub', sub));
         const bal = el('div', 'sk-shop-bal', '✦ ' + S.essence);
         t.appendChild(bal);
         const row = el('div', 'sk-relics-row');
         t.appendChild(row);
         const cont = el('button', 'sk-btn sk-btn-big', 'Continue the descent');
         cont.type = 'button';
-        cont.addEventListener('click', () => startFloor(cleared));
+        cont.addEventListener('click', () => descendTo(cleared));
 
         function paintShop() {
             bal.textContent = '✦ ' + S.essence;
             row.innerHTML = '';
-            SHOP_ITEMS.forEach((it) => {
+            items.forEach((it) => {
                 const left = stock[it.id];
                 const card = el('button', 'sk-relic-card sk-shop-card');
                 card.type = 'button';
@@ -956,6 +1185,7 @@ export function mountGame(root, opts) {
                         else if (it.id === 'sight') S.bonusHints++;
                         else if (it.id === 'vial') { S.maxHearts++; S.hearts = Math.min(S.maxHearts, S.hearts + 1); }
                         else if (it.id === 'flash') S.flashCharges++;
+                        else if (it.id === 'torch') S.torches++;
                         paintShop();
                     });
                 }
@@ -968,8 +1198,15 @@ export function mountGame(root, opts) {
     }
 
     function pickRelics(k) {
-        // rare relics (Warp/Weft) draw at a tenth of the normal weight and never repeat
-        const pool = RELICS.filter((rel) => !(rel.rare && S.relics.indexOf(rel.id) >= 0));
+        // rare relics (Warp/Weft) draw at a tenth of the normal weight and never repeat;
+        // relics that do nothing twice leave the pool once owned, and the Edict Appeal
+        // stays locked away until the Chronicle says otherwise
+        const pool = RELICS.filter((rel) => {
+            if (rel.locked && !S.chronicle.unlocked.appeal) return false;
+            if (rel.rare && S.relics.indexOf(rel.id) >= 0) return false;
+            if (S.relics.indexOf(rel.id) >= 0 && STACKABLE_RELICS.indexOf(rel.id) < 0) return false;
+            return true;
+        });
         const out = [];
         while (out.length < k && pool.length) {
             let total = 0;
@@ -1001,6 +1238,32 @@ export function mountGame(root, opts) {
         const mins = Math.floor((Date.now() - S.runStart) / 60000);
         const secs = Math.floor(((Date.now() - S.runStart) % 60000) / 1000);
         const time = mins + ':' + String(secs).padStart(2, '0');
+        // the Chronicle keeps what the delve earned
+        const c = S.chronicle;
+        const newUnlocks = [];
+        if (!abandoned) {
+            c.deepestSeal = Math.max(c.deepestSeal, S.floorIdx + 1);
+        }
+        c.bestEssence = Math.max(c.bestEssence, S.essence);
+        if (won) {
+            c.wins++;
+            const ms = Date.now() - S.runStart;
+            if (!c.bestWinMs || ms < c.bestWinMs) c.bestWinMs = ms;
+            if (S.mistakes === 0) c.flawlessWins++;
+            if (!c.unlocked.candleglow) {
+                c.unlocked.candleglow = true;
+                newUnlocks.push('Candleglow: begin every delve with a Candleflash.');
+            }
+            if (S.mistakes === 0 && !c.unlocked.peddler2) {
+                c.unlocked.peddler2 = true;
+                newUnlocks.push('The Second Peddler: a new trader waits after Seal 6.');
+            }
+            if (c.wins >= 3 && !c.unlocked.appeal) {
+                c.unlocked.appeal = true;
+                newUnlocks.push('Edict Appeal joins the relic pool.');
+            }
+        }
+        saveChronicle(c);
         t.appendChild(el('div', 'sk-end-emoji', won ? '👑' : '🕯️'));
         t.appendChild(el('div', 'sk-end-title', won ? 'The Ninth Seal shatters' : (abandoned ? 'You climb back to the sun' : 'The crypt keeps you')));
         t.appendChild(el('p', 'sk-end-sub', won
@@ -1013,6 +1276,10 @@ export function mountGame(root, opts) {
         stats.appendChild(el('div', 'sk-endstat', S.mistakes + ' mistakes'));
         stats.appendChild(el('div', 'sk-endstat', time + ' below ground'));
         t.appendChild(stats);
+        const recs = el('div', 'sk-endrecs');
+        recs.appendChild(el('div', 'sk-endrec', '📖 Chronicle: ' + c.wins + (c.wins === 1 ? ' win' : ' wins') + ' in ' + c.delves + (c.delves === 1 ? ' delve' : ' delves') + ' · deepest seal ' + c.deepestSeal + ' · best essence ✦ ' + c.bestEssence));
+        newUnlocks.forEach((u) => recs.appendChild(el('div', 'sk-endrec sk-unlock', '✨ The Chronicle grows: ' + u)));
+        t.appendChild(recs);
         const btn = el('button', 'sk-btn sk-btn-big', 'Delve again');
         btn.type = 'button';
         btn.addEventListener('click', startRun);
@@ -1081,8 +1348,12 @@ export function mountGame(root, opts) {
 
     showTitle();
 
-    // test/debug handle
-    if (typeof window !== 'undefined') window.__sk = S;
+    // test/debug handle, local builds only: the true grid must not be one
+    // console line away on the deployed site
+    if (typeof window !== 'undefined' && ['localhost', '127.0.0.1', ''].indexOf(location.hostname) >= 0) {
+        window.__sk = S;
+        window.__skdbg = { generatePuzzle, mulberry32 };
+    }
 
     return function unmount() {
         document.removeEventListener('keydown', onKey);
@@ -1090,4 +1361,4 @@ export function mountGame(root, opts) {
         stopClock();
         timers.forEach(clearTimeout);
     };
-}
+            }
