@@ -1,4 +1,4 @@
-// Sudoku generator for 4x4 (2x2 boxes), 6x6 (2x3 boxes) and 9x9 (3x3 boxes).
+// Sudoku generator for 4x4 (2x2 boxes), 6x6 (2x3 boxes), 9x9 (3x3 boxes) and 12x12 (3x4 boxes).
 
 export function mulberry32(seed) {
     let a = seed >>> 0;
@@ -10,7 +10,7 @@ export function mulberry32(seed) {
     };
 }
 
-const BOX = { 4: [2, 2], 6: [2, 3], 9: [3, 3] };
+const BOX = { 4: [2, 2], 6: [2, 3], 9: [3, 3], 12: [3, 4] };
 
 export function boxDims(n) { return BOX[n]; }
 
@@ -23,7 +23,7 @@ function shuffled(arr, rand) {
     return a;
 }
 
-function canPlace(g, n, br, bc, r, c, v) {
+function canPlace(g, n, br, bc, r, c, v, diag) {
     for (let i = 0; i < n; i++) {
         if (g[r][i] === v || g[i][c] === v) return false;
     }
@@ -34,18 +34,26 @@ function canPlace(g, n, br, bc, r, c, v) {
             if (g[r0 + i][c0 + j] === v) return false;
         }
     }
+    if (diag) {
+        if (r === c) {
+            for (let i = 0; i < n; i++) if (g[i][i] === v) return false;
+        }
+        if (r + c === n - 1) {
+            for (let i = 0; i < n; i++) if (g[i][n - 1 - i] === v) return false;
+        }
+    }
     return true;
 }
 
-function fillGrid(g, n, br, bc, rand) {
+function fillGrid(g, n, br, bc, rand, diag) {
     for (let r = 0; r < n; r++) {
         for (let c = 0; c < n; c++) {
             if (!g[r][c]) {
                 const vals = shuffled(Array.from({ length: n }, (_, i) => i + 1), rand);
                 for (const v of vals) {
-                    if (canPlace(g, n, br, bc, r, c, v)) {
+                    if (canPlace(g, n, br, bc, r, c, v, diag)) {
                         g[r][c] = v;
-                        if (fillGrid(g, n, br, bc, rand)) return true;
+                        if (fillGrid(g, n, br, bc, rand, diag)) return true;
                         g[r][c] = 0;
                     }
                 }
@@ -56,7 +64,7 @@ function fillGrid(g, n, br, bc, rand) {
     return true;
 }
 
-function countSolutions(g, n, br, bc, cap) {
+function countSolutions(g, n, br, bc, cap, diag) {
     let count = 0;
     function solve() {
         if (count >= cap) return;
@@ -67,7 +75,7 @@ function countSolutions(g, n, br, bc, cap) {
                 if (!g[r][c]) {
                     const opts = [];
                     for (let v = 1; v <= n; v++) {
-                        if (canPlace(g, n, br, bc, r, c, v)) opts.push(v);
+                        if (canPlace(g, n, br, bc, r, c, v, diag)) opts.push(v);
                     }
                     if (opts.length === 0) return;
                     if (bestOpts === null || opts.length < bestOpts.length) {
@@ -90,10 +98,10 @@ function countSolutions(g, n, br, bc, cap) {
     return count;
 }
 
-export function generatePuzzle(n, clues, rand) {
+export function generatePuzzle(n, clues, rand, diag) {
     const [br, bc] = BOX[n];
     const solution = Array.from({ length: n }, () => Array(n).fill(0));
-    fillGrid(solution, n, br, bc, rand);
+    fillGrid(solution, n, br, bc, rand, diag);
     const puzzle = solution.map((row) => row.slice());
     const order = shuffled(Array.from({ length: n * n }, (_, i) => i), rand);
     let emptiesLeft = n * n - clues;
@@ -104,7 +112,7 @@ export function generatePuzzle(n, clues, rand) {
         const saved = puzzle[r][c];
         puzzle[r][c] = 0;
         const test = puzzle.map((row) => row.slice());
-        if (countSolutions(test, n, br, bc, 2) === 1) {
+        if (countSolutions(test, n, br, bc, 2, diag) === 1) {
             emptiesLeft--;
         } else {
             puzzle[r][c] = saved;
@@ -113,11 +121,11 @@ export function generatePuzzle(n, clues, rand) {
     return { solution, puzzle };
 }
 
-export function candidatesFor(grid, n, r, c) {
+export function candidatesFor(grid, n, r, c, diag) {
     const [br, bc] = BOX[n];
     const out = [];
     for (let v = 1; v <= n; v++) {
-        if (canPlace(grid, n, br, bc, r, c, v)) out.push(v);
+        if (canPlace(grid, n, br, bc, r, c, v, diag)) out.push(v);
     }
     return out;
 }
