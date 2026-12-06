@@ -288,6 +288,8 @@
 .sk-serpentlabel { text-align: center; color: #9fd48a; font-size: 13px; letter-spacing: 0.08em; margin: 2px 0 6px; }
 .sk-cell.sk-diag { background: rgba(90, 140, 80, 0.16); position: relative; box-shadow: inset 0 0 0 2px rgba(159, 212, 138, 0.45); }
 .sk-cell.sk-diag.sk-given { background: rgba(90, 140, 80, 0.28); }
+/* serpent + edict on one cell: keep both cues */
+.sk-cell.sk-diag.sk-edict { background: rgba(214, 158, 46, 0.2); box-shadow: inset 0 0 0 1.5px rgba(224, 172, 60, 0.95), inset 0 0 0 3.5px rgba(159, 212, 138, 0.5); }
 /* non-color cue: a small diamond marks every serpent-bound cell */
 .sk-cell.sk-diag::after {
     content: ''; position: absolute; right: 2px; bottom: 2px; width: 5px; height: 5px;
