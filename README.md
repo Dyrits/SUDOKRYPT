@@ -40,7 +40,7 @@ Then open the printed URL.
 - Use Pause whenever you must; the board sleeps under a veil.
 - Break all twelve seals to empty the Number Crypt.
 - Twin Serpents: some 9x9 seals also bind both diagonals (tinted, with a diamond marker). Each diagonal holds every glyph once.
-- Fog: hidden givens wake when you inscribe beside them. Fog floors are always solvable by forced moves alone.
+- Fog: hidden givens wake when you inscribe beside them. Fog floors open with a three-second preview and clear gradually as you play.
 - The Chronicle (title screen) keeps your records and unlocks Mementos: Candleglow (win once), The Second Peddler (flawless win), Edict Appeal relic (3 wins). Stored in this browser only.
 - The mistake counter counts every error and run-out glass, even when a Warding Sigil saves the heart. Turns last 30s on 4x4/6x6, 42s on 9x9 and 55s on 12x12.
 
