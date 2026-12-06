@@ -1,4 +1,4 @@
-// Sudoku generator for 4x4 (2x2 boxes), 6x6 (2x3 boxes) and 9x9 (3x3 boxes).
+// Sudoku generator for 4x4 (2x2 boxes), 6x6 (2x3 boxes), 9x9 (3x3 boxes) and 12x12 (3x4 boxes).
 
 export function mulberry32(seed) {
     let a = seed >>> 0;
@@ -10,7 +10,7 @@ export function mulberry32(seed) {
     };
 }
 
-const BOX = { 4: [2, 2], 6: [2, 3], 9: [3, 3] };
+const BOX = { 4: [2, 2], 6: [2, 3], 9: [3, 3], 12: [3, 4] };
 
 export function boxDims(n) { return BOX[n]; }
 

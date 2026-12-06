@@ -1,4 +1,4 @@
-import { mulberry32, generatePuzzle } from './generator.js';
+import { mulberry32, generatePuzzle, boxDims } from './generator.js';
 
 const FLOORS = [
     { name: 'Threshold of Twos', size: 4, clues: 7, warden: { name: 'Pebble Imp', emoji: '👺' }, lore: 'A small thing of gravel and spite guards the way in.' },
@@ -9,11 +9,16 @@ const FLOORS = [
     { name: 'Descent of Nines', size: 9, clues: 36, edict: true, warden: { name: 'Basalt Knight', emoji: '🛡️' }, lore: 'Nine glyphs. Nine oaths. He has never knelt. His edict binds each turn to a marked line; obey, and the crypt pays half again.' },
     { name: 'The Drowned Ledger', size: 9, clues: 33, mod: 'fog', warden: { name: 'Drowned Scribe', emoji: '📜' }, lore: 'Her ledger is waterlogged. Mist hides the givens again.' },
     { name: 'The Thorn Reliquary', size: 9, clues: 31, mod: 'thorns', edict: true, warden: { name: 'Thorn Saint', emoji: '🌵' }, lore: 'A missed cell is gripped by thorns for a few breaths. The Saint\'s edict binds each turn to a marked line.' },
-    { name: 'The Ninth Seal', size: 9, clues: 29, mod: 'curse', edict: true, boss: true, warden: { name: 'The Archivist', emoji: '💀' }, lore: 'The last Warden keeps the only book with every number. Burn his margins. His edict binds each turn to a marked line.' },
+    { name: 'The Ninth Seal', size: 9, clues: 29, mod: 'curse', edict: true, warden: { name: 'Vow Keeper', emoji: '🗝️' }, lore: 'He keeps the stair down to the deep vaults. A mistake burns one of your placed glyphs, and his edict binds each turn to a marked line.' },
+    { name: 'The Pale Nave', size: 12, clues: 60, mod: 'fog', edict: true, warden: { name: 'Pale Cantor', emoji: '🌫️' }, lore: 'Twelve glyphs now, and the mist returns with a choir behind it. Her edict binds each turn to a marked line; obey, and the crypt pays half again.' },
+    { name: 'The Briar Scriptorium', size: 12, clues: 58, mod: 'thorns', edict: true, warden: { name: 'Briar Abbess', emoji: '🥀' }, lore: 'Her scriptorium is all thorns and ink. A missed cell is gripped for a few breaths, and her edict binds each turn to a marked line.' },
+    { name: 'The Twelfth Seal', size: 12, clues: 56, mod: 'curse', edict: true, boss: true, warden: { name: 'The Archivist', emoji: '💀' }, lore: 'The last Warden keeps the only book with every number. Burn his margins. His edict binds each turn to a marked line.' },
 ];
 
-// floor numbers after which the peddler opens his shop (Dylan, 02:05: keep 2/3/4 size split, shops just before growth = after 2 and 5)
-const SHOP_AFTER_FLOORS = [2, 5];
+// floor numbers after which the peddler opens his shop (Dylan, 02:05: keep the
+// size split, shops just before growth = after 2 and 5; the 12x12 vaults get the
+// same treatment, so he waits after 9 too)
+const SHOP_AFTER_FLOORS = [2, 5, 9];
 const SHOP_ITEMS = [
     { id: 'mend', emoji: '❤️', name: 'Mend a Heart', text: 'Knit one lost heart back together.', cost: 600, stock: 2 },
     { id: 'sigil', emoji: '🛡️', name: 'Warding Sigil', text: 'Absorbs your next mistake or run-out glass instead of a heart.', cost: 1000, stock: 1 },
@@ -39,7 +44,7 @@ const STACKABLE_RELICS = ['heart', 'sigil', 'candle', 'phoenix'];
 // ---------- the Chronicle: lasting records and mementos across delves ----------
 const CHRONICLE_KEY = 'sudokrypt.chronicle.v1';
 const MEMENTOS = [
-    { id: 'candleglow', emoji: '🕯️', name: 'Candleglow', text: 'Begin every delve with one Candleflash.', how: 'Break the Ninth Seal.' },
+    { id: 'candleglow', emoji: '🕯️', name: 'Candleglow', text: 'Begin every delve with one Candleflash.', how: 'Break the Twelfth Seal.' },
     { id: 'peddler2', emoji: '🪙', name: 'The Second Peddler', text: 'Another peddler waits after Seal 6, with stranger stock.', how: 'Win a delve without a single mistake.' },
 ];
 
@@ -131,6 +136,19 @@ export function mountGame(root, opts) {
     // names may already carry their article ('The Fog Archive', 'The Archivist')
     function theName(name) { return /^the /i.test(name) ? name : 'The ' + name; }
 
+    // the wide seals run to twelve glyphs: 10-12 wear shapes so a cell
+    // never has to hold two digits (keyboard: 1-9, then S, T, C);
+    // \uFE0E pins them to text presentation so they never turn into emoji
+    function glyph(v) {
+        if (v <= 9) return String(v);
+        return v === 10 ? '\u25A0\uFE0E' : (v === 11 ? '\u25B2\uFE0E' : '\u25CF\uFE0E');
+    }
+
+    // shape glyphs draw small next to digits at the same font size
+    function valSpan(cls, v) {
+        return el('span', cls + (v > 9 ? ' sk-shape' : ''), glyph(v));
+    }
+
     // ---------- screens ----------
     const wrap = el('div', 'sk');
     root.appendChild(wrap);
@@ -149,14 +167,14 @@ export function mountGame(root, opts) {
             t.appendChild(img);
         }
         t.appendChild(el('div', 'sk-logo', 'SUDOKRYPT'));
-        t.appendChild(el('div', 'sk-tag', 'A Sudoku roguelike in nine seals'));
+        t.appendChild(el('div', 'sk-tag', 'A Sudoku roguelike in twelve seals'));
         const rules = el('div', 'sk-rules');
         rules.innerHTML =
-            '<p>You are the Glyphsage. Nine floors of Sudoku seals stand between you and the bottom of the Number Crypt.</p>' +
+            '<p>You are the Glyphsage. Twelve floors of Sudoku seals stand between you and the bottom of the Number Crypt.</p>' +
             '<p><b>Inscribe true glyphs</b> to wound each floor&#39;s Warden. Break the seal to descend.</p>' +
             '<p><b>The turn glass is always falling.</b> Inscribe any glyph, true or false, to turn it over. Let it run out and a heart pays the toll. Pause whenever you must; the board sleeps under a veil.</p>' +
             '<p><b>Mistakes cost hearts.</b> Lose them all and the crypt keeps you. Choose a relic after every floor. Die, and the delve begins anew.</p>' +
-            '<p><b>A peddler waits after Seals ' + SHOP_AFTER_FLOORS.join(' and ') + '.</b> Essence buys mending, wards and reveals, but only for the delve that minted it.</p>';
+            '<p><b>A peddler waits after Seals ' + SHOP_AFTER_FLOORS.slice(0, -1).join(', ') + ' and ' + SHOP_AFTER_FLOORS[SHOP_AFTER_FLOORS.length - 1] + '.</b> Essence buys mending, wards and reveals, but only for the delve that minted it.</p>';
         t.appendChild(rules);
         if (S.chronicle.delves > 0) t.appendChild(chroniclePanel());
         const btn = el('button', 'sk-btn sk-btn-big', 'Begin the descent');
@@ -177,7 +195,7 @@ export function mountGame(root, opts) {
         const recs = el('div', 'sk-chronicle-recs');
         const lines = [
             c.delves + (c.delves === 1 ? ' delve' : ' delves') + ' · ' + c.wins + (c.wins === 1 ? ' win' : ' wins'),
-            'Deepest seal: ' + c.deepestSeal + ' of 9',
+            'Deepest seal: ' + c.deepestSeal + ' of ' + FLOORS.length,
             'Best essence: ✦ ' + c.bestEssence,
         ];
         if (c.flawlessWins > 0) lines.push('Flawless wins: ' + c.flawlessWins);
@@ -301,8 +319,9 @@ export function mountGame(root, opts) {
 
     // ---------- turn clock ----------
     function turnLimit() {
-        // 30s reads right up to 6x6; the nine-wide seals take real scanning
-        const base = S.n >= 9 ? 42000 : 30000;
+        // 30s reads right up to 6x6; the nine-wide seals take real scanning,
+        // and the twelve-wide vaults take more again
+        const base = S.n >= 12 ? 55000 : (S.n >= 9 ? 42000 : 30000);
         return base + (hasRelic('sundial') ? 8000 : 0) - (hasRelic('dareflame') ? 10000 : 0) + S.bonusTurnMs;
     }
 
@@ -380,13 +399,17 @@ export function mountGame(root, opts) {
         if (!e) return true;
         if (e.kind === 'row') return r === e.idx;
         if (e.kind === 'col') return c === e.idx;
-        return Math.floor(r / 3) === Math.floor(e.idx / 3) && Math.floor(c / 3) === e.idx % 3;
+        const [br, bc] = boxDims(S.n);
+        const perRow = S.n / bc;
+        return Math.floor(r / br) === Math.floor(e.idx / perRow) && Math.floor(c / bc) === e.idx % perRow;
     }
 
     function zoneCell(kind, idx, i) {
         if (kind === 'row') return [idx, i];
         if (kind === 'col') return [i, idx];
-        return [Math.floor(idx / 3) * 3 + Math.floor(i / 3), (idx % 3) * 3 + (i % 3)];
+        const [br, bc] = boxDims(S.n);
+        const perRow = S.n / bc;
+        return [Math.floor(idx / perRow) * br + Math.floor(i / bc), (idx % perRow) * bc + (i % bc)];
     }
 
     function cellCandidates(r, c) {
@@ -398,8 +421,7 @@ export function mountGame(root, opts) {
             used.add(vis(r, i));
             used.add(vis(i, c));
         }
-        const bbr = S.n === 6 ? 2 : (S.n === 4 ? 2 : 3);
-        const bbc = S.n === 6 ? 3 : (S.n === 4 ? 2 : 3);
+        const [bbr, bbc] = boxDims(S.n);
         const r0 = Math.floor(r / bbr) * bbr, c0 = Math.floor(c / bbc) * bbc;
         for (let rr = r0; rr < r0 + bbr; rr++) for (let cc = c0; cc < c0 + bbc; cc++) {
             used.add(vis(rr, cc));
@@ -424,8 +446,7 @@ export function mountGame(root, opts) {
             const units = [];
             const rowCells = [], colCells = [], boxCells = [];
             for (let i = 0; i < S.n; i++) { if (i !== c) rowCells.push([r, i]); if (i !== r) colCells.push([i, c]); }
-            const bbr = S.n === 6 ? 2 : (S.n === 4 ? 2 : 3);
-            const bbc = S.n === 6 ? 3 : (S.n === 4 ? 2 : 3);
+            const [bbr, bbc] = boxDims(S.n);
             const r0 = Math.floor(r / bbr) * bbr, c0 = Math.floor(c / bbc) * bbc;
             for (let rr = r0; rr < r0 + bbr; rr++) for (let cc = c0; cc < c0 + bbc; cc++) {
                 if (rr !== r || cc !== c) boxCells.push([rr, cc]);
@@ -623,7 +644,7 @@ export function mountGame(root, opts) {
         const def = FLOORS[S.floorIdx];
         const top = el('div', 'sk-top');
         const fl = el('div', 'sk-floor');
-        fl.appendChild(el('div', 'sk-floor-num', 'Seal ' + (S.floorIdx + 1) + ' of 9'));
+        fl.appendChild(el('div', 'sk-floor-num', 'Seal ' + (S.floorIdx + 1) + ' of ' + FLOORS.length));
         fl.appendChild(el('div', 'sk-floor-name', def.name));
         top.appendChild(fl);
         const stats = el('div', 'sk-stats');
@@ -664,8 +685,7 @@ export function mountGame(root, opts) {
 
         gridEl = el('div', 'sk-grid sk-grid-' + S.n);
         gridEl.setAttribute('role', 'grid');
-        const bbr = S.n === 6 ? 2 : (S.n === 4 ? 2 : 3);
-        const bbc = S.n === 6 ? 3 : (S.n === 4 ? 2 : 3);
+        const [bbr, bbc] = boxDims(S.n);
         for (let r = 0; r < S.n; r++) {
             for (let c = 0; c < S.n; c++) {
                 const cell = el('div', 'sk-cell');
@@ -721,7 +741,7 @@ export function mountGame(root, opts) {
     function buildPad(p) {
         const digits = el('div', 'sk-digits');
         for (let v = 1; v <= S.n; v++) {
-            const b = el('button', 'sk-digit', String(v));
+            const b = el('button', 'sk-digit' + (v > 9 ? ' sk-shape' : ''), glyph(v));
             b.type = 'button';
             b.addEventListener('click', () => placeDigit(v));
             digits.appendChild(b);
@@ -798,17 +818,17 @@ export function mountGame(root, opts) {
                         d.appendChild(el('span', 'sk-fogmark', '~'));
                     } else if (S.fogged[r][c]) {
                         d.classList.add('sk-given', 'sk-peek');
-                        d.appendChild(el('span', 'sk-val sk-peekval', String(g)));
+                        d.appendChild(valSpan('sk-val sk-peekval', g));
                     } else {
                         d.classList.add('sk-given');
-                        d.appendChild(el('span', 'sk-val', String(g)));
+                        d.appendChild(valSpan('sk-val', g));
                     }
                 } else if (!u && peeking) {
                     d.classList.add('sk-peek');
-                    d.appendChild(el('span', 'sk-val sk-peekval', String(S.solution[r][c])));
+                    d.appendChild(valSpan('sk-val sk-peekval', S.solution[r][c]));
                 } else if (u) {
                     d.classList.add('sk-sealed');
-                    d.appendChild(el('span', 'sk-val', String(u)));
+                    d.appendChild(valSpan('sk-val', u));
                 }
                 if (S.thorned[r + ',' + c]) d.classList.add('sk-thorned');
                 if (S.diag && (r === c || r + c === n - 1)) d.classList.add('sk-diag');
@@ -826,8 +846,7 @@ export function mountGame(root, opts) {
                 }
             }
             // row/col/box soft highlight
-            const br = S.n === 6 ? 2 : (S.n === 4 ? 2 : 3);
-            const bc = S.n === 6 ? 3 : (S.n === 4 ? 2 : 3);
+            const [br, bc] = boxDims(S.n);
             for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
                 const sameBand = r === sr || c === sc ||
                     (Math.floor(r / br) === Math.floor(sr / br) && Math.floor(c / bc) === Math.floor(sc / bc));
@@ -967,7 +986,7 @@ export function mountGame(root, opts) {
                 const val = S.user[t[0]][t[1]];
                 S.user[t[0]][t[1]] = 0;
                 S.hp = Math.min(S.hpMax, S.hp + val + 2);
-                toast('The curse burns your ' + val + ' elsewhere.', 2200);
+                toast('The curse burns your ' + glyph(val) + ' elsewhere.', 2200);
             }
         }
         later(() => { d.classList.remove('sk-wrong'); paintCells(); paintHud(); }, 600);
@@ -1019,7 +1038,7 @@ export function mountGame(root, opts) {
             const gain = 40 * q[n - 1];
             S.essence += gain;
             S.seq = [];
-            toast('Twin Echo! The repeated ' + q[n - 1] + ' mints ✦ ' + gain + '.', 1800);
+            toast('Twin Echo! The repeated ' + glyph(q[n - 1]) + ' mints ✦ ' + gain + '.', 1800);
             paintHud();
             return;
         }
@@ -1098,7 +1117,7 @@ export function mountGame(root, opts) {
         t.appendChild(el('div', 'sk-reward-bang', '🔓'));
         t.appendChild(el('div', 'sk-reward-title', theName(def.name) + ' breaks'));
         let sub = theName(def.warden.name) + ' dissolves into loose numerals. You mend a heart and take one relic.';
-        if (S.lastWordGain) sub += ' The Last Word: the closing ' + S.lastWordGain + ' adds +' + S.lastWordGain + 's to every turn.';
+        if (S.lastWordGain) sub += ' The Last Word: the closing ' + glyph(S.lastWordGain) + ' adds +' + S.lastWordGain + 's to every turn.';
         t.appendChild(el('p', 'sk-reward-sub', sub));
         const opts = pickRelics(3);
         const row = el('div', 'sk-relics-row');
@@ -1265,7 +1284,7 @@ export function mountGame(root, opts) {
         }
         saveChronicle(c);
         t.appendChild(el('div', 'sk-end-emoji', won ? '👑' : '🕯️'));
-        t.appendChild(el('div', 'sk-end-title', won ? 'The Ninth Seal shatters' : (abandoned ? 'You climb back to the sun' : 'The crypt keeps you')));
+        t.appendChild(el('div', 'sk-end-title', won ? 'The Twelfth Seal shatters' : (abandoned ? 'You climb back to the sun' : 'The crypt keeps you')));
         t.appendChild(el('p', 'sk-end-sub', won
             ? 'The Archivist closes his book on your name. The Number Crypt is empty, and you are its only number now.'
             : (abandoned ? 'Delve #' + S.seed + ' ends on Seal ' + (S.floorIdx + 1) + '. The crypt waits. It is patient.'
@@ -1329,7 +1348,10 @@ export function mountGame(root, opts) {
         if (k >= '1' && k <= '9') {
             const v = parseInt(k, 10);
             if (v <= S.n) { placeDigit(v); e.preventDefault(); }
-        } else if (k === 'p' || k === 'P' || k === 'Escape') { pauseGame(); e.preventDefault(); }
+        } else if ((k === 's' || k === 'S') && S.n >= 10) { placeDigit(10); e.preventDefault(); }
+        else if ((k === 't' || k === 'T') && S.n >= 11) { placeDigit(11); e.preventDefault(); }
+        else if ((k === 'c' || k === 'C') && S.n >= 12) { placeDigit(12); e.preventDefault(); }
+        else if (k === 'p' || k === 'P' || k === 'Escape') { pauseGame(); e.preventDefault(); }
         else if (k.indexOf('Arrow') === 0) {
             if (!S.selected) S.selected = [0, 0];
             let r = S.selected[0], c = S.selected[1];

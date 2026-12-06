@@ -72,6 +72,7 @@
 /* ---- grid ---- */
 .sk-grid {
     display: grid; gap: 0; margin: 4px auto 0;
+    box-sizing: border-box;
     width: min(100%, 480px);
     background: rgba(0, 0, 0, 0.35);
     border: 2px solid rgba(224, 180, 92, 0.45);
@@ -80,6 +81,7 @@
 .sk-grid-4 { grid-template-columns: repeat(4, 1fr); }
 .sk-grid-6 { grid-template-columns: repeat(6, 1fr); }
 .sk-grid-9 { grid-template-columns: repeat(9, 1fr); }
+.sk-grid-12 { grid-template-columns: repeat(12, 1fr); width: min(100%, 560px); }
 
 .sk-cell {
     position: relative; aspect-ratio: 1 / 1; display: flex;
@@ -93,6 +95,8 @@
 .sk-grid-4 .sk-cell { font-size: 24px; }
 .sk-grid-6 .sk-cell { font-size: 20px; }
 .sk-grid-9 .sk-cell { font-size: 15px; }
+.sk-grid-12 .sk-cell { font-size: 11px; }
+.sk-shape { font-size: 1.4em; }
 
 /* thicker box borders (classes set per cell in JS) */
 .sk-nor { border-right: 0 !important; }
