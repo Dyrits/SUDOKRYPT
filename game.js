@@ -129,6 +129,12 @@ export function mountGame(root, opts) {
     let clockTimer = null;
 
     function later(fn, ms) { const t = setTimeout(fn, ms); timers.push(t); return t; }
+    // a queued defeat belongs to the delve that queued it: it never lands on an
+    // abandoned or replaced delve, and the end screen finalizes only once
+    function endLater() {
+        const token = S.runToken;
+        later(() => { if (token === S.runToken && S.screen === 'game') showEnd(false, false); }, 900);
+    }
     function stopClock() { if (clockTimer) { clearInterval(clockTimer); clockTimer = null; } }
 
     function hasRelic(id) { return S.relics.indexOf(id) >= 0; }
@@ -235,6 +241,7 @@ export function mountGame(root, opts) {
         S.bonusTurnMs = 0; S.lastPlaced = 0; S.lastWordGain = 0; S.linePeek = {};
         S.flashCharges = mementoActive('candleglow') ? 1 : 0;
         S.appealLeft = 0; S.anchorSpent = false; S.torches = 0; S.diag = false;
+        S.runToken = (S.runToken || 0) + 1;
         S.chronicle.delves++;
         saveChronicle(S.chronicle);
         S.runStart = Date.now();
@@ -468,6 +475,7 @@ export function mountGame(root, opts) {
                 let fitsElsewhere = false;
                 for (const cell of unit) {
                     const ur = cell[0], uc = cell[1];
+                    if (S.fogged[ur][uc]) { fitsElsewhere = true; break; } // unread given could hold v
                     if (S.givens[ur][uc] || S.user[ur][uc]) continue;
                     if (cellCandidates(ur, uc).indexOf(v) >= 0) { fitsElsewhere = true; break; }
                 }
@@ -504,7 +512,7 @@ export function mountGame(root, opts) {
         if (S.appealLeft <= 0 || !S.edict || S.over || S.paused) return;
         S.appealLeft--;
         const prev = S.edict;
-        issueEdict();
+        issueEdict(prev);
         if (S.edict && S.edict.kind === prev.kind && S.edict.idx === prev.idx) {
             toast('You appeal, but the Warden names the same line again. His patience is not yours.', 2200);
         } else {
@@ -513,7 +521,7 @@ export function mountGame(root, opts) {
         paintAppeal();
     }
 
-    function issueEdict() {
+    function issueEdict(refused) {
         if (!FLOORS[S.floorIdx].edict || S.over) { S.edict = null; paintEdict(); return; }
         const kinds = ['row', 'col', 'box'];
         const zones = [];
@@ -530,6 +538,11 @@ export function mountGame(root, opts) {
             // fairness: a zone only binds the player when it holds a glyph
             // they can deduce from what they can see
             if (open > 0 && deducible > 0) zones.push({ kind, idx });
+        }
+        // an appeal never hands back the refused line while another is fair
+        if (refused && zones.length > 1) {
+            const rest = zones.filter((z) => !(z.kind === refused.kind && z.idx === refused.idx));
+            if (rest.length) { zones.length = 0; rest.forEach((z) => zones.push(z)); }
         }
         if (!zones.length) {
             // escape: nothing anywhere is fairly deducible, so the edict lifts
@@ -565,7 +578,11 @@ export function mountGame(root, opts) {
     function turnTimeout() {
         if (S.over || S.screen !== 'game') return;
         const def = FLOORS[S.floorIdx];
-        S.combo = 0;
+        if (hasRelic('anchor') && !S.anchorSpent) {
+            S.anchorSpent = true;
+        } else {
+            S.combo = 0;
+        }
         S.seq = [];
         S.mistakes++;
         if (S.sigilCharges > 0) {
@@ -581,7 +598,7 @@ export function mountGame(root, opts) {
         }
         paintHud();
         if (S.hearts <= 0) {
-            if (!cheatDeath()) { S.over = true; stopClock(); later(() => showEnd(false, false), 900); return; }
+            if (!cheatDeath()) { S.over = true; stopClock(); endLater(); return; }
         }
         resetClock();
     }
@@ -993,7 +1010,7 @@ export function mountGame(root, opts) {
         paintHud();
         if (FLOORS[S.floorIdx].edict && !S.over) issueEdict();
         if (S.hearts <= 0) {
-            if (!cheatDeath()) { S.over = true; stopClock(); later(() => showEnd(false, false), 900); }
+            if (!cheatDeath()) { S.over = true; stopClock(); endLater(); }
         }
     }
 
@@ -1249,6 +1266,7 @@ export function mountGame(root, opts) {
     }
 
     function showEnd(won, abandoned) {
+        if (S.screen === 'end') return;
         S.screen = 'end';
         S.over = true;
         stopClock();
@@ -1303,6 +1321,10 @@ export function mountGame(root, opts) {
         btn.type = 'button';
         btn.addEventListener('click', startRun);
         t.appendChild(btn);
+        const back = el('button', 'sk-btn', 'Return to the title');
+        back.type = 'button';
+        back.addEventListener('click', showTitle);
+        t.appendChild(back);
         wrap.appendChild(t);
     }
 
